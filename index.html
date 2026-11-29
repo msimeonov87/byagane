@@ -265,6 +265,42 @@ function fmtLaps(d){
   if(km)out+='По километри:\n'+km.laps.slice(0,60).map((l,i)=>(i+1)+'. '+line(l)).join('\n')+'\n';
   return out;
 }
+
+// ---------- превръщане на тренировка за пътека ----------
+const kmh=s=>(3600/s).toFixed(1).replace('.',',');
+const kmhR=(lo,hi)=>kmh(hi)+'–'+kmh(lo)+' км/ч';
+function durMin(E){const m=String(E||'').match(/общо ≈\s*(?:(\d+):(\d\d)\s*ч|(\d+)\s*мин)/);return m?(m[3]?+m[3]:+m[1]*60+ +m[2]):0}
+function fmtDur(min){min=Math.round(min/5)*5;return min<90?min+' мин':Math.floor(min/60)+':'+String(min%60).padStart(2,'0')+' ч'}
+function treadmillize(x){
+  const t=String(x.D),z=zoneOf(x.F),G=num(x.G);
+  const strip=s=>String(s||'').replace(/ · след бягането:.*$/,'').replace(/ · общо ≈.*$/,'');
+  const after=(String(x.E).match(/ · след бягането:.*$/)||[''])[0];
+  if(/^Баири/.test(t)){
+    const E='На пътека: загрявка 10 мин @ 6:30–6:50 ('+kmhR(390,410)+', 1%) + 5× (4 мин нагоре на 7% @ 9,9–10,3 км/ч + 3 мин леко на 1% @ 8,0–8,6 км/ч) + 5 мин разпускане @ 8,8 км/ч · общо ≈ 50 мин'+after;
+    return {E,F:'нагоре 5:50–6:05 на 7% (9,9–10,3 км/ч) · почивки 7:00–7:30 (8,0–8,6 км/ч) · загр./разп. 6:30–6:50',G:8,H:250};
+  }
+  if(/^(Бърза|Равно темпо|Тест)/.test(t)){
+    const rep=z?' Повторенията @ '+z.t+' = '+kmhR(z.lo,z.hi)+';':'';
+    const E=strip(x.E)+' · НА ПЪТЕКА, наклон 1%:'+rep+' почивки 7:00–7:30 = 8,0–8,6 км/ч; загрявка 6:30–6:50 = '+kmhR(390,410)+' · общо ≈ '+fmtDur(durMin(x.E)||G*5.8)+after;
+    return {E,F:x.F+(z?' ('+kmhR(z.lo,z.hi)+')':''),G,H:Math.round(G*10)};
+  }
+  if(/^(Средно дълго|Дълго)/.test(t)){
+    const lo=(z?z.lo:390)+12,hi=(z?z.hi:415)+12,mid=(lo+hi)/2;
+    const mins=Math.min(durMin(x.E)||G*6.6,135),km=Math.round(mins*60/mid*2)/2;
+    const E='На пътека (зима): '+t.replace(/ \+.*$/,'')+' '+fmtDur(mins)+' леко, наклон 2% @ '+pace(lo)+'–'+pace(hi)+' по POD ('+kmhR(lo,hi)+'); при умора/болки в прасците – 1% за няколко мин · общо ≈ '+fmtDur(mins)+after;
+    return {E,F:pace(lo)+'–'+pace(hi)+' на 2% (≈ '+(z?z.t:'6:30–6:55')+' по равно)',G:km,H:Math.round(km*20)};
+  }
+  // леко / възстановително / друго
+  const lo=z?z.lo:390,hi=z?z.hi:415,mins=durMin(x.E)||G*6.4;
+  const E='На пътека: '+t.replace(/ \+.*$/,'')+' '+G+' км @ '+pace(lo)+'–'+pace(hi)+' по POD ('+kmhR(lo,hi)+'), наклон 1%'+(/ускорени/.test(x.E)?' + ускоренията на 4:10–4:20 (13,8–14,4 км/ч)':'')+' · общо ≈ '+fmtDur(mins)+after;
+  return {E,F:pace(lo)+'–'+pace(hi)+' ('+kmhR(lo,hi)+', 1%)',G,H:Math.round(G*10)};
+}
+async function toTreadmill(x){
+  const n=treadmillize(x),note=('На пътека (зима) – сменено от приложението на '+dm(today)+'. Пейсът е по COROS POD; D+ = км × наклон. '+(x.K||'')).slice(0,480);
+  await call(GS,'update_values',{spreadsheetId:SID,range:'План!E'+x.row+':K'+x.row,values:[[n.E,n.F,n.G,n.H,null,null,note]]},{cache:false});
+  Object.assign(x,{E:n.E,F:n.F,G:String(n.G).replace('.',','),H:String(n.H),K:note});
+}
+
 // ---------- подробен анализ в приложението (без AI) ----------
 const LTHR=171;
 const inclineOf=s=>{const m=String(s||'').match(/наклон\s*(\d+(?:[.,]\d+)?)\s*%/);return m?num(m[1]):0};
@@ -858,7 +894,7 @@ function dayCard(x){
   ${anBusy[x.row]?`<div class="an"><b>Анализ</b>Анализирам бягането…</div>`:x.L?`<div class="an"><b>Анализ</b>${esc(x.L)}</div>`:''}
   ${stravaLine(x)}
   ${corosLine(x)}
-  ${ed||`<div class="acts"><button data-ed="${x.row}">Промени</button>${(sampleFn?hasRun(x):(window.__GAS__&&x.date<=today&&!/^Почивка/.test(x.D)))?`<button data-an="${x.row}">${x.L?'Анализирай отново':'Анализ'}</button>`:''}${window.__GAS__&&x.date.getDay()===0&&x.date<=today?`<button data-rep="1">Седмичен анализ</button>`:''}${x.date>=today&&!/^Почивка/.test(x.D)?`<button data-sync="${x.row}">Към COROS</button>`:''}</div><div class="msg" id="m${x.row}" hidden></div>`}
+  ${ed||`<div class="acts"><button data-ed="${x.row}">Промени</button>${(sampleFn?hasRun(x):(window.__GAS__&&x.date<=today&&!/^Почивка/.test(x.D)))?`<button data-an="${x.row}">${x.L?'Анализирай отново':'Анализ'}</button>`:''}${window.__GAS__&&x.date.getDay()===0&&x.date<=today?`<button data-rep="1">Седмичен анализ</button>`:''}${window.__GAS__&&x.date>=today&&!/^Почивка|^Състезание/.test(x.D)&&!/пътека/i.test(x.E)?`<button data-tm="${x.row}">На пътека</button>`:''}${x.date>=today&&!/^Почивка/.test(x.D)?`<button data-sync="${x.row}">Към COROS</button>`:''}</div><div class="msg" id="m${x.row}" hidden></div>`}
   </article>`;
 }
 function editForm(x){
@@ -1017,6 +1053,9 @@ view.addEventListener('click',async e=>{
   if(b.dataset.cclose){cellEd=null;render();return}
   if(b.dataset.day){const d=new Date(b.dataset.day+'T00:00:00');weekStart=monday(d);await setView('plan');goWeek(weekStart);return}
   if(b.dataset.rep){weeklyReport(weekStart);return}
+  if(b.dataset.tm){const x=plan.find(q=>q.row===+b.dataset.tm);if(!x)return;b.disabled=true;b.textContent='Сменям…';
+    try{await toTreadmill(x);render();const m=document.getElementById('m'+x.row);if(m){m.hidden=false;m.textContent='Сменено за пътека. Натисни „Към COROS“, за да влезе и в часовника (или изчакай обновяването в 8/14/20 ч).'}}
+    catch(e){b.disabled=false;b.textContent='На пътека';alertMsg((e&&e.message)||'Не стана.')}return}
   if(b.dataset.fm){fmMetric=b.dataset.fm;render();return}
   if(b.dataset.fr){fmRange=b.dataset.fr;render();return}
   if(b.dataset.chk){const row=+b.dataset.chk,r=checks[row-1];const nv=String(r[3]||'').trim()?'':'✓';r[3]=nv;render();
