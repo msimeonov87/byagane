@@ -295,9 +295,18 @@ function treadmillize(x){
   const E='На пътека: '+t.replace(/ \+.*$/,'')+' '+G+' км @ '+pace(lo)+'–'+pace(hi)+' по POD ('+kmhR(lo,hi)+'), наклон 1%'+(/ускорени/.test(x.E)?' + ускоренията на 4:10–4:20 (13,8–14,4 км/ч)':'')+' · общо ≈ '+fmtDur(mins)+after;
   return {E,F:pace(lo)+'–'+pace(hi)+' ('+kmhR(lo,hi)+', 1%)',G,H:Math.round(G*10)};
 }
+const tmKey=x=>'byagane_tm_'+ymd(x.date);
+function tmBackup(x){try{const b=JSON.parse(localStorage.getItem(tmKey(x))||'null');return b&&b.tE===x.E?b:null}catch(e){return null}}
+async function fromTreadmill(x){
+  const b=tmBackup(x);if(!b)throw new Error('Няма запазен оригинал за този ден.');
+  await call(GS,'update_values',{spreadsheetId:SID,range:'План!E'+x.row+':K'+x.row,values:[[b.E,b.F,b.G,b.H,null,null,b.K||'']]},{cache:false});
+  Object.assign(x,{E:b.E,F:b.F,G:b.G,H:b.H,K:b.K||''});
+  try{localStorage.removeItem(tmKey(x))}catch(e){}
+}
 async function toTreadmill(x){
   const n=treadmillize(x),note=('На пътека (зима) – сменено от приложението на '+dm(today)+'. Пейсът е по COROS POD; D+ = км × наклон. '+(x.K||'')).slice(0,480);
   await call(GS,'update_values',{spreadsheetId:SID,range:'План!E'+x.row+':K'+x.row,values:[[n.E,n.F,n.G,n.H,null,null,note]]},{cache:false});
+  try{localStorage.setItem(tmKey(x),JSON.stringify({E:x.E||'',F:x.F||'',G:x.G||'',H:x.H||'',K:x.K||'',tE:n.E}))}catch(e){}
   Object.assign(x,{E:n.E,F:n.F,G:String(n.G).replace('.',','),H:String(n.H),K:note});
 }
 
@@ -894,7 +903,7 @@ function dayCard(x){
   ${anBusy[x.row]?`<div class="an"><b>Анализ</b>Анализирам бягането…</div>`:x.L?`<div class="an"><b>Анализ</b>${esc(x.L)}</div>`:''}
   ${stravaLine(x)}
   ${corosLine(x)}
-  ${ed||`<div class="acts"><button data-ed="${x.row}">Промени</button>${(sampleFn?hasRun(x):(window.__GAS__&&x.date<=today&&!/^Почивка/.test(x.D)))?`<button data-an="${x.row}">${x.L?'Анализирай отново':'Анализ'}</button>`:''}${window.__GAS__&&x.date.getDay()===0&&x.date<=today?`<button data-rep="1">Седмичен анализ</button>`:''}${window.__GAS__&&x.date>=today&&!/^Почивка|^Състезание/.test(x.D)&&!/пътека/i.test(x.E)?`<button data-tm="${x.row}">На пътека</button>`:''}${x.date>=today&&!/^Почивка/.test(x.D)?`<button data-sync="${x.row}">Към COROS</button>`:''}</div><div class="msg" id="m${x.row}" hidden></div>`}
+  ${ed||`<div class="acts"><button data-ed="${x.row}">Промени</button>${(sampleFn?hasRun(x):(window.__GAS__&&x.date<=today&&!/^Почивка/.test(x.D)))?`<button data-an="${x.row}">${x.L?'Анализирай отново':'Анализ'}</button>`:''}${window.__GAS__&&x.date.getDay()===0&&x.date<=today?`<button data-rep="1">Седмичен анализ</button>`:''}${window.__GAS__&&x.date>=today&&!/^Почивка|^Състезание/.test(x.D)&&!/пътека/i.test(x.E)?`<button data-tm="${x.row}">На пътека</button>`:''}${window.__GAS__&&x.date>=today&&tmBackup(x)?`<button data-untm="${x.row}">↩ Върни навън</button>`:''}${x.date>=today&&!/^Почивка/.test(x.D)?`<button data-sync="${x.row}">Към COROS</button>`:''}</div><div class="msg" id="m${x.row}" hidden></div>`}
   </article>`;
 }
 function editForm(x){
@@ -1056,6 +1065,9 @@ view.addEventListener('click',async e=>{
   if(b.dataset.tm){const x=plan.find(q=>q.row===+b.dataset.tm);if(!x)return;b.disabled=true;b.textContent='Сменям…';
     try{await toTreadmill(x);render();const m=document.getElementById('m'+x.row);if(m){m.hidden=false;m.textContent='Сменено за пътека. Натисни „Към COROS“, за да влезе и в часовника (или изчакай обновяването в 8/14/20 ч).'}}
     catch(e){b.disabled=false;b.textContent='На пътека';alertMsg((e&&e.message)||'Не стана.')}return}
+  if(b.dataset.untm){const x=plan.find(q=>q.row===+b.dataset.untm);if(!x)return;b.disabled=true;b.textContent='Връщам…';
+    try{await fromTreadmill(x);render();const m=document.getElementById('m'+x.row);if(m){m.hidden=false;m.textContent='Върнато както беше. Натисни „Към COROS“, за да се оправи и в часовника (или изчакай обновяването в 8/14/20 ч).'}}
+    catch(e){b.disabled=false;b.textContent='↩ Върни навън';alertMsg((e&&e.message)||'Не стана.')}return}
   if(b.dataset.fm){fmMetric=b.dataset.fm;render();return}
   if(b.dataset.fr){fmRange=b.dataset.fr;render();return}
   if(b.dataset.chk){const row=+b.dataset.chk,r=checks[row-1];const nv=String(r[3]||'').trim()?'':'✓';r[3]=nv;render();
