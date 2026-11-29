@@ -267,6 +267,7 @@ function fmtLaps(d){
 }
 // ---------- подробен анализ в приложението (без AI) ----------
 const LTHR=171;
+const inclineOf=s=>{const m=String(s||'').match(/наклон\s*(\d+(?:[.,]\d+)?)\s*%/);return m?num(m[1]):0};
 const pSec=t=>{const m=String(t||'').match(/(\d{1,2}):(\d{2})/);return m?+m[1]*60+ +m[2]:null};
 const avgOf=(a,k)=>{const v=a.map(l=>l[k]).filter(x=>x>0);return v.length?v.reduce((s,x)=>s+x,0)/v.length:0};
 function zoneOf(F){const m=String(F||'').match(/(\d:\d\d)\s*[–-]\s*(\d:\d\d)/);return m?{lo:pSec(m[1]),hi:pSec(m[2]),t:m[1]+'–'+m[2]}:null}
@@ -309,13 +310,15 @@ async function analyzeLocal(x){
   const {main,whole:w,km,man}=R, type=String(x.D||''), z=zoneOf(x.F);
   let WX=null;try{WX=await runWeather(main,x.date)}catch(_){}
   const structured=/^(Бърза|Баири|Тест|Равно темпо)/.test(type), easy=/^(Леко|Възстанов|Средно дълго|Дълго)/.test(type);
-  const gap=w.adjustedPace||null, avgP=pSec(main.pace), up=w.elevGain!=null?Math.round(w.elevGain):null, dn=w.totalDescent!=null?Math.round(w.totalDescent):null;
+  const gap=w.adjustedPace||null, avgP=pSec(main.pace);let up=w.elevGain!=null?Math.round(w.elevGain):null, dn=w.totalDescent!=null?Math.round(w.totalDescent):null;
+  const tm=main.st===101||/пътека/i.test(x.E), inc=inclineOf(x.E);
+  if(tm&&inc&&!(up>0)){up=Math.round(R.tot*10*inc);dn=null}
   const hr=w.avgHr||main.hr, hrMax=w.maxHr, cad=w.avgCadence, pw=w.avgPower, sl=w.avgStrideLength;
   const L=[];
   // 1) Изпълнение
   let s='Изпълнение: '+R.tot.toFixed(2).replace('.',',')+' км за '+main.dur+' @ '+main.pace;
   if(gap)s+=' (приравнено '+pace(gap)+')';
-  if(up!=null)s+=', D+ '+up+' м'+(dn!=null?' / D− '+dn+' м':'');
+  if(up!=null)s+=', D+ '+(tm&&inc?'~'+up+' м (пътека, наклон '+String(inc).replace('.',',')+'%)':up+' м'+(dn!=null?' / D− '+dn+' м':''));
   if(hr)s+=', пулс '+hr+(hrMax?' (макс. '+hrMax+')':'');
   if(cad)s+=', каданс '+cad;
   if(pw)s+=', мощност '+pw+' W';
@@ -391,7 +394,8 @@ async function weeklyLocal(w){
   const ws=pd(w[0]),we=new Date(ws);we.setDate(we.getDate()+7);
   const days=plan.filter(p=>p.date>=ws&&p.date<we);
   if(!strava[iso(ws)])try{await loadStrava(ws)}catch(_){}
-  const pk=num(w[2]),rk=num(w[3]),pu=num(w[5]),ru=num(w[6]),pct=pk?Math.round((rk+ru/100)/(pk+pu/100)*100):0;
+  const tmUp=days.filter(d=>/пътека/i.test(d.E)&&num(d.I)>0&&!num(d.J)).reduce((s,d)=>s+num(d.I)*10*inclineOf(d.E),0);
+  const pk=num(w[2]),rk=num(w[3]),pu=num(w[5]),ru=num(w[6])+Math.round(tmUp),pct=pk?Math.round((rk+ru/100)/(pk+pu/100)*100):0;
   const runDays=days.filter(d=>num(d.G)>0),done=runDays.filter(d=>num(d.I)>0);
   const key=runDays.filter(d=>/^(Бърза|Баири|Тест|Равно темпо|Дълго|Средно дълго|Backyard)/.test(d.D));
   const keyTxt=key.map(d=>{const r=num(d.I),p=num(d.G);return W[d.date.getDay()]+' '+d.D.replace(/ \+.*$/,'')+' '+(!r?'✗ пропусната':r<p*.9?'◐ съкратена ('+d.I+'/'+d.G+' км)':'✓')}).join(', ');
@@ -422,7 +426,7 @@ async function weeklyLocal(w){
       if(ta&&tb){const dd=(+tb[1]*60+ +tb[2])-(+ta[1]*60+ +ta[2]);d=dd===0?' (=)':' ('+(dd>0?'+':'−')+Math.abs(dd)+' мин)'}
       else{const na=num(a),nb=num(v);if(na&&nb){const dd=Math.round((nb-na)*10)/10;d=dd===0?' (=)':' ('+(dd>0?'+':'−')+String(Math.abs(dd)).replace('.',',')+')'}}}
     return r[1]+' '+v+d}).filter(Boolean);
-  const out='Обем: '+w[3]+' от '+w[2]+' км, D+ '+w[6]+' от '+w[5]+' м ('+pct+'% по ефективни км). Бягания '+done.length+'/'+runDays.length+(keyTxt?'; ключови: '+keyTxt:'')+'. Силови '+strDone+'/'+strPlan+'.'+
+  const out='Обем: '+w[3]+' от '+w[2]+' км, D+ '+ru+(tmUp?' (вкл. ~'+Math.round(tmUp)+' м на пътека)':'')+' от '+w[5]+' м ('+pct+'% по ефективни км). Бягания '+done.length+'/'+runDays.length+(keyTxt?'; ключови: '+keyTxt:'')+'. Силови '+strDone+'/'+strPlan+'.'+
     '\n\nВъзстановяване: '+recTxt+'.\n\nПрепоръка: '+rec+'.'+(nk?' Ключови следващата седмица: '+nk+'.':'')+(fc.length?'\n\nПрогнози: '+fc.join('; '):'');
   await call(GS,'update_values',{spreadsheetId:SID,range:'План!T'+w.row,values:[[out]]},{cache:false});
   return out;
