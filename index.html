@@ -271,37 +271,41 @@ const kmh=s=>(3600/s).toFixed(1).replace('.',',');
 const kmhR=(lo,hi)=>kmh(hi)+'–'+kmh(lo)+' км/ч';
 function durMin(E){const m=String(E||'').match(/общо ≈\s*(?:(\d+):(\d\d)\s*ч|(\d+)\s*мин)/);return m?(m[3]?+m[3]:+m[1]*60+ +m[2]):0}
 function fmtDur(min){min=Math.round(min/5)*5;return min<90?min+' мин':Math.floor(min/60)+':'+String(min%60).padStart(2,'0')+' ч'}
+const toKmh=str=>String(str||'').replace(/~?(\d{1,2}:\d\d)\s*[–-]\s*(\d{1,2}:\d\d)(?:\s*(?:мин\/км|\/км))?/g,(m,a,b)=>kmhR(pSec(a),pSec(b))).replace(/~(\d{1,2}:\d\d)(?!\s*[–-])/g,(m,a)=>'~'+kmh(pSec(a))+' км/ч');
+const fromKmh=str=>String(str||'').replace(/(\d+,\d)–(\d+,\d) км\/ч/g,(m,hi,lo)=>{const r=v=>pace(Math.round(3600/num(v)/5)*5);return r(lo)+'–'+r(hi)});
+const TM_SUF=' · НА ПЪТЕКА (наклон 1%, скоростта е по POD)';
 function treadmillize(x){
   const t=String(x.D),z=zoneOf(x.F),G=num(x.G);
   const strip=s=>String(s||'').replace(/ · след бягането:.*$/,'').replace(/ · общо ≈.*$/,'');
   const after=(String(x.E).match(/ · след бягането:.*$/)||[''])[0];
   if(/^Баири/.test(t)){
-    const E='На пътека: загрявка 10 мин @ 6:30–6:50 ('+kmhR(390,410)+', 1%) + 5× (4 мин нагоре на 7% @ 9,9–10,3 км/ч + 3 мин леко на 1% @ 8,0–8,6 км/ч) + 5 мин разпускане @ 8,8 км/ч · общо ≈ 50 мин'+after;
-    return {E,F:'нагоре 5:50–6:05 на 7% (9,9–10,3 км/ч) · почивки 7:00–7:30 (8,0–8,6 км/ч) · загр./разп. 6:30–6:50',G:8,H:250};
+    const E='На пътека: загрявка 10 мин @ 8,8–9,2 км/ч (1%) + 5× (4 мин нагоре на 7% @ 9,9–10,3 км/ч + 3 мин леко на 1% @ 8,0–8,6 км/ч) + 5 мин разпускане @ 8,8 км/ч · общо ≈ 50 мин'+after;
+    return {E,F:'нагоре 9,9–10,3 км/ч на 7% · почивки 8,0–8,6 км/ч на 1% · загр./разп. 8,8–9,2 км/ч',G:8,H:250};
   }
   if(/^(Бърза|Равно темпо|Тест)/.test(t)){
-    const rep=z?' Повторенията @ '+z.t+' = '+kmhR(z.lo,z.hi)+';':'';
-    const E=strip(x.E)+' · НА ПЪТЕКА, наклон 1%:'+rep+' почивки 7:00–7:30 = 8,0–8,6 км/ч; загрявка 6:30–6:50 = '+kmhR(390,410)+' · общо ≈ '+fmtDur(durMin(x.E)||G*5.8)+after;
-    return {E,F:z?String(x.F).replace(z.t,z.t+' ('+kmhR(z.lo,z.hi)+')'):x.F,G,H:Math.round(G*10)};
+    const body=String(x.E).replace(/ · след бягането:.*$/,''),tot=/ · общо ≈/.test(body)?'':' · общо ≈ '+fmtDur(G*5.8);
+    return {E:toKmh(body).replace(/ · общо ≈/,TM_SUF+' · общо ≈')+(tot?TM_SUF+tot:'')+after,F:toKmh(x.F)+' · наклон 1%',G,H:Math.round(G*10)};
   }
   if(/^(Средно дълго|Дълго)/.test(t)){
     const lo=(z?z.lo:390)+12,hi=(z?z.hi:415)+12,mid=(lo+hi)/2;
     const mins=Math.min(durMin(x.E)||G*6.6,135),km=Math.round(mins*60/mid*2)/2;
-    const E='На пътека (зима): '+t.replace(/ \+.*$/,'')+' '+fmtDur(mins)+' леко, наклон 2% @ '+pace(lo)+'–'+pace(hi)+' по POD ('+kmhR(lo,hi)+'); при умора/болки в прасците – 1% за няколко мин · общо ≈ '+fmtDur(mins)+after;
-    return {E,F:pace(lo)+'–'+pace(hi)+' на 2% (≈ '+(z?z.t:'6:30–6:55')+' по равно)',G:km,H:Math.round(km*20)};
+    const E='На пътека (зима): '+t.replace(/ \+.*$/,'')+' '+fmtDur(mins)+' леко, наклон 2% @ '+kmhR(lo,hi)+' (по POD); при умора/болки в прасците – 1% за няколко мин · общо ≈ '+fmtDur(mins)+after;
+    return {E,F:kmhR(lo,hi)+' на 2%',G:km,H:Math.round(km*20)};
   }
   // леко / възстановително / друго
   const lo=z?z.lo:390,hi=z?z.hi:415,mins=durMin(x.E)||G*6.4;
-  const E='На пътека: '+t.replace(/ \+.*$/,'')+' '+G+' км @ '+pace(lo)+'–'+pace(hi)+' по POD ('+kmhR(lo,hi)+'), наклон 1%'+(/ускорени/.test(x.E)?' + ускоренията на 4:10–4:20 (13,8–14,4 км/ч)':'')+' · общо ≈ '+fmtDur(mins)+after;
-  return {E,F:pace(lo)+'–'+pace(hi)+' ('+kmhR(lo,hi)+', 1%)',G,H:Math.round(G*10)};
+  const E='На пътека: '+t.replace(/ \+.*$/,'')+' '+G+' км @ '+kmhR(lo,hi)+' (по POD), наклон 1%'+(/ускорени/.test(x.E)?' + ускоренията @ 13,8–14,4 км/ч (между тях 1 мин @ 8,0–8,6 км/ч)':'')+' · общо ≈ '+fmtDur(mins)+after;
+  return {E,F:kmhR(lo,hi)+' · 1%',G,H:Math.round(G*10)};
 }
 const tmKey=x=>'byagane_tm_'+ymd(x.date);
-const TM_RE=/^На пътека \(зима\) – сменено от приложението на [\d.]+\. Пейсът е по COROS POD; D\+ = км × наклон\. ?/;
+const TM_RE=/^На пътека \(зима\) – сменено от приложението на [\d.]+\. (?:Пейсът|Скоростта) е по COROS POD[^;]*; D\+ = км × наклон\. ?/;
 function tmBackup(x){
   try{const b=JSON.parse(localStorage.getItem(tmKey(x))||'null');if(b&&b.tE===x.E)return b}catch(e){}
   // без запазен оригинал (друг телефон/стара версия): бързите се възстановяват от текста
-  if(TM_RE.test(x.K||'')&&/^(Бърза|Равно темпо|Тест)/.test(x.D)&&/ · НА ПЪТЕКА, наклон 1%:/.test(x.E))
-    return {E:String(x.E).replace(/ · НА ПЪТЕКА, наклон 1%:.*?(?= · общо ≈)/,''),F:String(x.F).replace(/ \([\d,]+–[\d,]+ км\/ч\)/g,''),G:x.G,H:'50',K:String(x.K).replace(TM_RE,''),tE:x.E};
+  if(TM_RE.test(x.K||'')&&/^(Бърза|Равно темпо|Тест)/.test(x.D)){
+    if(String(x.E).includes(TM_SUF))return {E:fromKmh(String(x.E).replace(TM_SUF,'')),F:fromKmh(String(x.F).replace(/ · наклон 1%$/,'')),G:x.G,H:'50',K:String(x.K).replace(TM_RE,''),tE:x.E};
+    if(/ · НА ПЪТЕКА, наклон 1%:/.test(x.E))return {E:String(x.E).replace(/ · НА ПЪТЕКА, наклон 1%:.*?(?= · общо ≈)/,''),F:String(x.F).replace(/ \([\d,]+–[\d,]+ км\/ч\)/g,''),G:x.G,H:'50',K:String(x.K).replace(TM_RE,''),tE:x.E};
+  }
   return null}
 async function fromTreadmill(x){
   const b=tmBackup(x);if(!b)throw new Error('Няма запазен оригинал за този ден.');
@@ -310,7 +314,7 @@ async function fromTreadmill(x){
   try{localStorage.removeItem(tmKey(x))}catch(e){}
 }
 async function toTreadmill(x){
-  const n=treadmillize(x),note=('На пътека (зима) – сменено от приложението на '+dm(today)+'. Пейсът е по COROS POD; D+ = км × наклон. '+(x.K||'')).slice(0,480);
+  const n=treadmillize(x),note=('На пътека (зима) – сменено от приложението на '+dm(today)+'. Скоростта е по COROS POD (режим Indoor Run); D+ = км × наклон. '+(x.K||'')).slice(0,480);
   await call(GS,'update_values',{spreadsheetId:SID,range:'План!E'+x.row+':K'+x.row,values:[[n.E,n.F,n.G,n.H,null,null,note]]},{cache:false});
   try{localStorage.setItem(tmKey(x),JSON.stringify({E:x.E||'',F:x.F||'',G:x.G||'',H:x.H||'',K:x.K||'',tE:n.E}))}catch(e){}
   Object.assign(x,{E:n.E,F:n.F,G:String(n.G).replace('.',','),H:String(n.H),K:note});
@@ -321,7 +325,7 @@ const LTHR=171;
 const inclineOf=s=>{const m=String(s||'').match(/наклон\s*(\d+(?:[.,]\d+)?)\s*%/);return m?num(m[1]):0};
 const pSec=t=>{const m=String(t||'').match(/(\d{1,2}):(\d{2})/);return m?+m[1]*60+ +m[2]:null};
 const avgOf=(a,k)=>{const v=a.map(l=>l[k]).filter(x=>x>0);return v.length?v.reduce((s,x)=>s+x,0)/v.length:0};
-function zoneOf(F){const m=String(F||'').match(/(\d:\d\d)\s*[–-]\s*(\d:\d\d)/);return m?{lo:pSec(m[1]),hi:pSec(m[2]),t:m[1]+'–'+m[2]}:null}
+function zoneOf(F){const m=String(F||'').match(/(\d:\d\d)\s*[–-]\s*(\d:\d\d)/);if(m)return {lo:pSec(m[1]),hi:pSec(m[2]),t:m[1]+'–'+m[2]};const k=String(F||'').match(/(\d+,\d)–(\d+,\d) км\/ч/);if(!k)return null;const lo=Math.round(3600/num(k[2])),hi=Math.round(3600/num(k[1]));return {lo,hi,t:pace(lo)+'–'+pace(hi)+' ('+k[0]+')'}}
 async function corosRun(d){
   const rec=txt(await call(CO,'querySportRecords',{startDate:ymd(d),endDate:ymd(d),sportTypeCodes:[100,101,102,103]},{cache:false}));
   const runs=[];
