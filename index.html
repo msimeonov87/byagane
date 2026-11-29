@@ -364,11 +364,11 @@ async function analyzeLocal(x){
   const R=await corosRun(x.date);
   if(!R)throw{message:'В COROS още няма бягане за '+dmy(x.date)+'. Изчакай часовникът да се синхронизира и пробвай пак.'};
   const {main,whole:w,km,man}=R, type=String(x.D||''), z=zoneOf(x.F);
-  let WX=null;try{WX=await runWeather(main,x.date)}catch(_){}
   const structured=/^(Бърза|Баири|Тест|Равно темпо)/.test(type), easy=/^(Леко|Възстанов|Средно дълго|Дълго)/.test(type);
   const gap=w.adjustedPace||null, avgP=pSec(main.pace);let up=w.elevGain!=null?Math.round(w.elevGain):null, dn=w.totalDescent!=null?Math.round(w.totalDescent):null;
   const tm=main.st===101||/пътека/i.test(x.E), inc=inclineOf(x.E);
   if(tm&&inc&&!(up>0)){up=Math.round(R.tot*10*inc);dn=null}
+  let WX=null;if(!tm){try{WX=await runWeather(main,x.date)}catch(_){}}
   const hr=w.avgHr||main.hr, hrMax=w.maxHr, cad=w.avgCadence, pw=w.avgPower, sl=w.avgStrideLength;
   const L=[];
   // 1) Изпълнение
@@ -381,6 +381,7 @@ async function analyzeLocal(x){
   if(sl)s+=', крачка '+(sl/100).toFixed(2).replace('.',',')+' м';
   if(R.runs.length>1)s+=' · '+R.runs.length+' бягания този ден';
   L.push(s+'.');
+  if(tm)L.push('Време: на закрито – времето навън не влияе на оценката.');
   if(WX){const f=v=>String(Math.round(v)).replace('-','−');
     L.push('Време: '+f(WX.t)+'°C (усеща се '+f(WX.fl)+'°C), вятър '+Math.round(WX.wi)+' км/ч (пориви до '+Math.round(WX.gu)+')'+(WX.sn>0.1?', сняг '+WX.sn.toFixed(1).replace('.',',')+' см':'')+(WX.pr>0.2?', валежи '+WX.pr.toFixed(1).replace('.',',')+' мм':', без валежи')+', влажност '+Math.round(WX.hu)+'%.'+(WX.pen>=5?' Условията струват около '+WX.pen+' сек/км ('+WX.why.join(', ')+').':''));}
   if(x.K&&/(сняг|дъжд|вятър|лед|кал|болк|болен|настин|умор)/i.test(x.K))L.push('Твоя бележка: '+x.K.slice(0,200)+'.');
@@ -450,8 +451,10 @@ async function weeklyLocal(w){
   const ws=pd(w[0]),we=new Date(ws);we.setDate(we.getDate()+7);
   const days=plan.filter(p=>p.date>=ws&&p.date<we);
   if(!strava[iso(ws)])try{await loadStrava(ws)}catch(_){}
-  const tmUp=days.filter(d=>/пътека/i.test(d.E)&&num(d.I)>0&&!num(d.J)).reduce((s,d)=>s+num(d.I)*10*inclineOf(d.E),0);
-  const pk=num(w[2]),rk=num(w[3]),pu=num(w[5]),ru=num(w[6])+Math.round(tmUp),pct=pk?Math.round((rk+ru/100)/(pk+pu/100)*100):0;
+  const tmD=days.filter(d=>/пътека/i.test(d.E+' '+d.K)&&num(d.I)>0);
+  const tmAdd=tmD.filter(d=>!num(d.J)).reduce((s,d)=>s+num(d.I)*10*inclineOf(d.E),0);
+  const tmUp=tmAdd+tmD.filter(d=>num(d.J)>0).reduce((s,d)=>s+num(d.J),0);
+  const pk=num(w[2]),rk=num(w[3]),pu=num(w[5]),ru=num(w[6])+Math.round(tmAdd),pct=pk?Math.round((rk+ru/100)/(pk+pu/100)*100):0;
   const runDays=days.filter(d=>num(d.G)>0),done=runDays.filter(d=>num(d.I)>0);
   const key=runDays.filter(d=>/^(Бърза|Баири|Тест|Равно темпо|Дълго|Средно дълго|Backyard)/.test(d.D));
   const keyTxt=key.map(d=>{const r=num(d.I),p=num(d.G);return W[d.date.getDay()]+' '+d.D.replace(/ \+.*$/,'')+' '+(!r?'✗ пропусната':r<p*.9?'◐ съкратена ('+d.I+'/'+d.G+' км)':'✓')}).join(', ');
