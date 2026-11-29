@@ -282,7 +282,7 @@ function treadmillize(x){
   if(/^(Бърза|Равно темпо|Тест)/.test(t)){
     const rep=z?' Повторенията @ '+z.t+' = '+kmhR(z.lo,z.hi)+';':'';
     const E=strip(x.E)+' · НА ПЪТЕКА, наклон 1%:'+rep+' почивки 7:00–7:30 = 8,0–8,6 км/ч; загрявка 6:30–6:50 = '+kmhR(390,410)+' · общо ≈ '+fmtDur(durMin(x.E)||G*5.8)+after;
-    return {E,F:x.F+(z?' ('+kmhR(z.lo,z.hi)+')':''),G,H:Math.round(G*10)};
+    return {E,F:z?String(x.F).replace(z.t,z.t+' ('+kmhR(z.lo,z.hi)+')'):x.F,G,H:Math.round(G*10)};
   }
   if(/^(Средно дълго|Дълго)/.test(t)){
     const lo=(z?z.lo:390)+12,hi=(z?z.hi:415)+12,mid=(lo+hi)/2;
@@ -296,7 +296,13 @@ function treadmillize(x){
   return {E,F:pace(lo)+'–'+pace(hi)+' ('+kmhR(lo,hi)+', 1%)',G,H:Math.round(G*10)};
 }
 const tmKey=x=>'byagane_tm_'+ymd(x.date);
-function tmBackup(x){try{const b=JSON.parse(localStorage.getItem(tmKey(x))||'null');return b&&b.tE===x.E?b:null}catch(e){return null}}
+const TM_RE=/^На пътека \(зима\) – сменено от приложението на [\d.]+\. Пейсът е по COROS POD; D\+ = км × наклон\. ?/;
+function tmBackup(x){
+  try{const b=JSON.parse(localStorage.getItem(tmKey(x))||'null');if(b&&b.tE===x.E)return b}catch(e){}
+  // без запазен оригинал (друг телефон/стара версия): бързите се възстановяват от текста
+  if(TM_RE.test(x.K||'')&&/^(Бърза|Равно темпо|Тест)/.test(x.D)&&/ · НА ПЪТЕКА, наклон 1%:/.test(x.E))
+    return {E:String(x.E).replace(/ · НА ПЪТЕКА, наклон 1%:.*?(?= · общо ≈)/,''),F:String(x.F).replace(/ \([\d,]+–[\d,]+ км\/ч\)/g,''),G:x.G,H:'50',K:String(x.K).replace(TM_RE,''),tE:x.E};
+  return null}
 async function fromTreadmill(x){
   const b=tmBackup(x);if(!b)throw new Error('Няма запазен оригинал за този ден.');
   await call(GS,'update_values',{spreadsheetId:SID,range:'План!E'+x.row+':K'+x.row,values:[[b.E,b.F,b.G,b.H,null,null,b.K||'']]},{cache:false});
