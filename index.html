@@ -295,7 +295,7 @@ function treadmillize(x){
   }
   // леко / възстановително / друго
   const lo=z?z.lo:390,hi=z?z.hi:415,mins=durMin(x.E)||G*6.4;
-  const E='На пътека: '+t.replace(/ \+.*$/,'')+' '+G+' км @ '+kmhR(lo,hi)+' на 1% (по POD)'+(/ускорени/.test(x.E)?' + ускоренията @ 13,8–14,4 км/ч на 1% (между тях 1 мин @ 8,0–8,6 км/ч на 1%)':'')+' · общо ≈ '+fmtDur(mins)+after;
+  const E='На пътека: '+t.replace(/ \+.*$/,'')+' '+G+' км @ '+kmhR(lo,hi)+' на 1% (по POD)'+(/ускорени/.test(x.E)&&!/без ускорени/.test(x.E)?' + ускоренията @ 13,8–14,4 км/ч на 1% (между тях 1 мин @ 8,0–8,6 км/ч на 1%)':'')+' · общо ≈ '+fmtDur(mins)+after;
   return {E,F:kmhR(lo,hi)+' на 1%',G,H:Math.round(G*10)};
 }
 const tmKey=x=>'byagane_tm_'+ymd(x.date);
