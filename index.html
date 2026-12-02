@@ -279,23 +279,26 @@ function treadmillize(x){
   const t=String(x.D),z=zoneOf(x.F),G=num(x.G);
   const strip=s=>String(s||'').replace(/ · след бягането:.*$/,'').replace(/ · общо ≈.*$/,'');
   const after=(String(x.E).match(/ · след бягането:.*$/)||[''])[0];
+  // правила за пътека (01.12.2026): без интервали, една скорост и един наклон през цялото бягане
+  const ramp='; първите 3–4 мин постепенно стигаш до скоростта, после не я сменяш';
   if(/^Баири/.test(t)){
-    const E='На пътека: загрявка 10 мин @ 8,8–9,2 км/ч на 1% + 5× (4 мин нагоре @ 9,9–10,3 км/ч на 7% + 3 мин леко @ 8,0–8,6 км/ч на 1%) + 5 мин разпускане @ 8,8 км/ч на 1% · общо ≈ 50 мин'+after;
-    return {E,F:'нагоре 9,9–10,3 км/ч на 7% · почивки 8,0–8,6 км/ч на 1% · загр./разп. 8,8–9,2 км/ч на 1%',G:8,H:250};
+    const E='На пътека: Баири – цялото бягане 45 мин @ 9,0–9,4 км/ч на 5% (без интервали)'+ramp+' · общо ≈ 45 мин'+after;
+    return {E,F:'9,0–9,4 км/ч на 5%',G:7,H:350};
   }
   if(/^(Бърза|Равно темпо|Тест)/.test(t)){
-    const body=String(x.E).replace(/ · след бягането:.*$/,''),tot=/ · общо ≈/.test(body)?'':' · общо ≈ '+fmtDur(G*5.8);
-    return {E:inc1(toKmh(body)).replace(/ · общо ≈/,TM_SUF+' · общо ≈')+(tot?TM_SUF+tot:'')+after,F:inc1(toKmh(x.F)),G,H:Math.round(G*10)};
+    const mins=Math.min(durMin(x.E)||G*5.8,60),km=Math.round(mins*11.1/60*2)/2;
+    const E='На пътека: '+t.replace(/ \+.*$/,'')+' – цялото бягане @ 10,9–11,3 км/ч на 1% (≈ 5:20–5:30), без интервали'+ramp+' · общо ≈ '+fmtDur(mins)+after;
+    return {E,F:'10,9–11,3 км/ч на 1%',G:km,H:Math.round(km*10)};
   }
   if(/^(Средно дълго|Дълго)/.test(t)){
     const lo=(z?z.lo:390)+12,hi=(z?z.hi:415)+12,mid=(lo+hi)/2;
     const mins=Math.min(durMin(x.E)||G*6.6,135),km=Math.round(mins*60/mid*2)/2;
-    const E='На пътека (зима): '+t.replace(/ \+.*$/,'')+' '+fmtDur(mins)+' леко @ '+kmhR(lo,hi)+' на 2% (по POD); при умора/болки в прасците – няколко мин на 1% със същата скорост · общо ≈ '+fmtDur(mins)+after;
+    const E='На пътека (зима): '+t.replace(/ \+.*$/,'')+' '+fmtDur(mins)+' леко @ '+kmhR(lo,hi)+' на 2%, една скорост'+ramp+' · общо ≈ '+fmtDur(mins)+after;
     return {E,F:kmhR(lo,hi)+' на 2%',G:km,H:Math.round(km*20)};
   }
   // леко / възстановително / друго
   const lo=z?z.lo:390,hi=z?z.hi:415,mins=durMin(x.E)||G*6.4;
-  const E='На пътека: '+t.replace(/ \+.*$/,'')+' '+G+' км @ '+kmhR(lo,hi)+' на 1% (по POD)'+(/ускорени/.test(x.E)&&!/без ускорени/.test(x.E)?' + ускоренията @ 13,8–14,4 км/ч на 1% (между тях 1 мин @ 8,0–8,6 км/ч на 1%)':'')+' · общо ≈ '+fmtDur(mins)+after;
+  const E='На пътека: '+t.replace(/ \+.*$/,'')+' '+G+' км @ '+kmhR(lo,hi)+' на 1%, една скорост през цялото бягане (без ускорения)'+ramp+' · общо ≈ '+fmtDur(mins)+after;
   return {E,F:kmhR(lo,hi)+' на 1%',G,H:Math.round(G*10)};
 }
 const tmKey=x=>'byagane_tm_'+ymd(x.date);
@@ -1037,6 +1040,13 @@ function paceRange(f){
   const m=String(f).match(/(\d{1,2}):(\d\d)\s*[–-]\s*(\d{1,2}):(\d\d)/);if(m)return[m[1]*60+ +m[2],m[3]*60+ +m[4]];
   const s=String(f).match(/(\d{1,2}):(\d\d)/);return s?[s[1]*60+ +s[2],s[1]*60+ +s[2]]:null;
 }
+function tmCourse(x,name,desc){
+  const mins=durMin(x.E)||Math.round(num(x.G)*6.5),k=String(x.F||x.E).match(/(\d+,\d)–(\d+,\d) км\/ч/);
+  const sec={sectionType:2,targetType:2,targetValue:Math.round(mins*60)};
+  if(k){const lo=Math.round(3600/num(k[2])),hi=Math.round(3600/num(k[1]));Object.assign(sec,{intensityType:2,intensityValueStart:hi,intensityValueEnd:lo})}
+  return {courseName:name,courseDescription:desc,sportType:1,sections:[sec]};
+}
+const isTm=x=>/(^|\s)на пътека|НА ПЪТЕКА/i.test(String(x.E))&&/км\/ч/.test(String(x.E));
 async function pushCoros(x){
   if(/^Почивка/.test(x.D))return 'Почивка – нищо за COROS.';
   const km=num(x.G), pr=paceRange(x.F), d=ymd(x.date);
@@ -1048,6 +1058,7 @@ async function pushCoros(x){
     const det=txt(await call(CO,'queryScheduledWorkoutDetails',{date:d,idInPlan:id},{cache:false}));
     if(!/Editable via MCP:\s*yes/i.test(det))return 'COROS не позволява промяна на тази тренировка (минала или вече изпълнена).';
     const cj=det.match(/Course JSON:\s*(\{.*\})\s*\n/);if(!cj)return 'Не успях да прочета тренировката в COROS.';
+    if(isTm(x)){await call(CO,'updateScheduledWorkout',{date:d,idInPlan:id,course:tmCourse(x,name,desc)},{cache:false});return 'Обновено в COROS: една стъпка по време (пътека). Стартирай с Indoor Run.'}
     const c=JSON.parse(cj[1]);c.courseName=name;c.courseDescription=desc;
     let note='';
     if(c.sections.length===1&&!c.sections[0].intervalGroup&&c.sections[0].targetType===1){
@@ -1057,10 +1068,11 @@ async function pushCoros(x){
     await call(CO,'updateScheduledWorkout',{date:d,idInPlan:id,course:c},{cache:false});
     return 'Обновено в COROS.'+note;
   }
+  if(isTm(x)){const diff=(x.date-today)/864e5;if(diff>90)return 'COROS приема тренировки до 90 дни напред.';await call(CO,'createScheduledWorkout',{date:d,course:tmCourse(x,name,desc)},{cache:false});return 'Създадена в COROS: една стъпка по време (пътека). Стартирай с Indoor Run.'}
   if(/^(Бърза|Баири|Равно темпо|Тест|Backyard|Състезание)/.test(x.D))return 'Структурираните тренировки (повторения, загрявка с лап) ги слага Claude в чата – пиши му.';
   if(!km||!pr)return 'Трябват км и темпо, за да я създам в COROS.';
   const diff=(x.date-today)/864e5;if(diff>90)return 'COROS приема тренировки до 90 дни напред.';
-  await call(CO,'createScheduledWorkout',{date:d,course:{courseName:name,courseDescription:desc,sportType:/Витоша|trail|пътек/i.test(x.E)?5:1,sections:[{sectionType:2,targetType:1,targetValue:Math.round(km*1000),intensityType:2,intensityValueStart:pr[0],intensityValueEnd:pr[1]}]}},{cache:false});
+  await call(CO,'createScheduledWorkout',{date:d,course:{courseName:name,courseDescription:desc,sportType:/Витоша|trail/i.test(x.E)?5:1,sections:[{sectionType:2,targetType:1,targetValue:Math.round(km*1000),intensityType:2,intensityValueStart:pr[0],intensityValueEnd:pr[1]}]}},{cache:false});
   return 'Създадена в COROS.';
 }
 function alertMsg(t){const m=document.createElement('div');m.className='msg err';m.textContent=t;view.prepend(m)}
