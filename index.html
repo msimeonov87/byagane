@@ -1193,6 +1193,8 @@ async function start(refresh){
   if(cur==='plan')render();autoAnalyze().then(autoReport);
 }
 window.__reloadAll=()=>{coros={};start(true)};
+// при връщане в приложението – прочети плана наново (промени от чата/задачите)
+(function(){let last=Date.now();document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;if(Date.now()-last<20000)return;last=Date.now();if(document.querySelector('form input:focus,form textarea:focus'))return;try{window.__reloadAll()}catch(_){}});})();
 start(false);
 }
 </script>
