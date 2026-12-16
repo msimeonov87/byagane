@@ -140,7 +140,7 @@ async function load(){
     h=`<div class="row"><div><div class="mute">Пробягани</div><div class="big">${km1(kmNow)} км</div><div class="mute">от ${km1(RACE.trackKm)} </div></div><div><div class="mute">Време от старта</div><div class="big clk" data-from="${start}">${hms((NOW()-start)/1000)}</div><div class="mute">по план финал за ${plan&&plan.total?hm(plan.total):'—'}</div></div>
     <div><div class="mute">Спрямо плана</div><div class="big ${d>0?'late':'ok'}">${sg(d)}</div><div class="mute">${d>0?'зад плана':'пред плана'} (на последния пункт: ${lastCp?sg((lastCp.pt-start)/1000-lastCp.p):'—'})</div></div></div>
     <div class="bar"><i style="width:${Math.min(100,kmNow/RACE.trackKm*100)}%"></i></div>
-    <p style="margin:10px 0 0">Среден пейс <b>${j.detail&&j.detail.sec&&kmW?pfmt(j.detail.sec/kmW):'—'}</b> мин/км · сега <b>${pfmt(curPace())}</b> мин/км</p>
+    <p style="margin:10px 0 0">Среден пейс <b>${kmNow>0.1?pfmt(elapsed/kmNow):'—'}</b> мин/км · сега <b>${pfmt(curPace())}</b> мин/км</p>
     ${plan&&plan.total?`<p style="margin:12px 0 0">Финал по план за <b>${hms(plan.total)}</b>: <b class="big" style="font-size:22px">${cdp(start+plan.total*1000)}</b> <span class="mute">· по сегашното темпо ще е за ${hm(plan.total*ratio)}</span></p>`:''}
     ${nx?`<p style="margin:8px 0 0">Следващ пункт: <b>${nx.n}</b> (${km1(nx.k)} км) – по план за ${hms(nx.p)}: <b class="big" style="font-size:22px">${cdp(start+nx.p*1000)}</b></p>`:'<p><b>Финиширал!</b></p>'}
     <p class="mute" style="margin:6px 0 0">Обновено в ${fmtT(tNow)}${age>20?' – <span class="late">няма нови данни от '+Math.round(age)+' мин (може да е без покритие)</span>':''}</p>`}
