@@ -38,29 +38,35 @@ const fmtD=ms=>new Intl.DateTimeFormat('bg-BG',{timeZone:RACE.tz,weekday:'short'
 const hm=s=>{s=Math.round(Math.abs(s)/60);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 const km1=k=>k.toFixed(k<10?2:1).replace('.',',');
 let map,mk,line;
-function smooth(p,n){ // заобля ъглите (Chaikin), без да мести началото и края
-  for(let k=0;k<n&&p.length>2;k++){const q=[p[0]];for(let i=0;i<p.length-1;i++){const a=p[i],b=p[i+1];q.push([a[0]*.75+b[0]*.25,a[1]*.75+b[1]*.25],[a[0]*.25+b[0]*.75,a[1]*.25+b[1]*.75])}q.push(p[p.length-1]);p=q}return p}
 function planSec(plan,k){ // секунди от старта до км k по плана
   if(TEST)return k*600; if(!plan||!plan.segs||!plan.segs.length)return null;const S=plan.segs;
   for(let i=0;i<S.length;i++){const a=S[i],b=S[i+1]||[plan.km,plan.total];if(k<=b[0])return a[1]+(b[1]-a[1])*Math.max(0,(k-a[0]))/Math.max(1e-6,(b[0]-a[0]))}
   return plan.total}
-function passTime(samples,k){ // кога е минал км k (интерполация между измерванията)
-  for(let i=0;i<samples.length;i++){const [t,x]=samples[i];if(x>=k){if(i===0)return t*1000;const [t0,x0]=samples[i-1];return (t0+(t-t0)*(k-x0)/Math.max(1e-6,x-x0))*1000}}return null}
+let TRACK=[],SINCE=0;
+function passAt(j,g){ // час (ms), когато е минат км g по GPS – от точните отметки на скрипта
+  const st=j.step||0.25,M=j.marks||[];if(g>(j.gpsKm||0))return null;
+  const i=Math.floor(g/st);const t0=i===0?(TRACK.length?TRACK[0][2]:null):M[i-1];const t1=M[i];
+  if(t0==null)return null;if(t1==null)return (j.last?j.last.t:t0)*1000;
+  return (t0+(t1-t0)*(g-i*st)/st)*1000}
 async function load(){
-  let j;try{j=await (await fetch(API+'?live=1&race='+encodeURIComponent(RACE.sheet))).json()}catch(e){document.getElementById('now').innerHTML='<span class="late">Няма връзка със сървъра. Опитвам пак след минута.</span>';return}
+  let j;try{j=await (await fetch(API+'?live=1&race='+encodeURIComponent(RACE.sheet)+'&since='+SINCE)).json()}catch(e){document.getElementById('now').innerHTML='<span class="late">Няма връзка със сървъра. Опитвам пак след минута.</span>';return}
   if(!j.ok){document.getElementById('now').innerHTML='<span class="late">'+(j.msg||'Грешка')+'</span>';return}
+  // следата: идват само точките след SINCE; последните 30 мин се презаписват всеки път (COROS още ги слива)
+  TRACK=TRACK.filter(p=>p[2]<=SINCE).concat((j.track||[]).filter(p=>p[2]>SINCE));
+  if(TRACK.length)SINCE=Math.max(0,TRACK[TRACK.length-1][2]-1800);
   const plan=j.plan, scale=RACE.trackKm/RACE.officialKm;
   const start=TEST&&j.detail&&j.detail.startMs?j.detail.startMs:RACE.start;
-  const samples=(j.samples||[]).slice();const kmNow=j.detail&&j.detail.km!=null?j.detail.km:(samples.length?samples[samples.length-1][1]:0);
+  const kmNow=j.detail&&j.detail.km!=null?j.detail.km:(j.gpsKm||0);
+  const f=j.gpsKm>0.05&&kmNow>0?kmNow/j.gpsKm:1; // часовник/GPS – малка корекция, за да съвпадат с часовника
   const tNow=j.last&&j.last.t?j.last.t*1000:(j.updated?j.updated*1000:Date.now());
   const live=j.status===1&&kmNow>0, started=Date.now()>=start;
   const elapsed=(tNow-start)/1000, pNow=planSec(plan,kmNow), ratio=live&&pNow>600?elapsed/pNow:1;
-  const cps=RACE.cps.map(([n,k])=>{const tk=k*scale,p=planSec(plan,tk);const pt=live&&kmNow>=tk?passTime([[start/1000,0]].concat(samples,[[tNow/1000,kmNow]]),tk):null;return{n,k,tk,p,pt}});
+  const cps=RACE.cps.map(([n,k])=>{const tk=k*scale,p=planSec(plan,tk);const pt=live&&kmNow>=tk?passAt(j,tk/f):null;return{n,k,tk,p,pt}});
   const nx=cps.find(c=>!c.pt);
   // горна карта
   let h='';
   if(!started&&!live){h=`<div class="mute">Стартът е</div><div class="big">${fmtD(start)}</div><div class="mute">след ${hm((start-Date.now())/1000)} ч · прогноза ${plan&&plan.total?hm(plan.total):'—'}</div>`}
-  else if(!live){h=`<div class="big">Проследяването не е активно</div><div class="mute">Последно: ${samples.length?km1(samples[samples.length-1][1])+' км в '+fmtT(samples[samples.length-1][0]*1000):'няма данни'}</div>`}
+  else if(!live){h=`<div class="big">Проследяването не е активно</div><div class="mute">Последно: ${kmNow?km1(kmNow)+' км'+(j.last?' в '+fmtT(j.last.t*1000):''):'няма данни'}</div>`}
   else{const d=elapsed-pNow;const age=(Date.now()-tNow)/60000;
     h=`<div class="row"><div><div class="mute">Пробягани</div><div class="big">${km1(kmNow)} км</div><div class="mute">от ${km1(RACE.trackKm)} · ${hm(elapsed)} ч от старта</div></div>
     <div><div class="mute">Спрямо плана</div><div class="big ${d>120?'late':'ok'}">${Math.abs(d)<120?'по план':(d>0?'+':'−')+hm(d)}</div><div class="mute">${Math.abs(d)<120?'':(d>0?'зад плана':'пред плана')}</div></div></div>
@@ -73,9 +79,9 @@ async function load(){
     if(c.pt){const d=(c.pt-start)/1000-c.p;return `<tr class="done"><td>✓ ${c.n}</td><td class="n">${km1(c.k)}</td><td class="n">${fmtT(c.pt)} <span class="${d>120?'late':'ok'}">${Math.abs(d)<120?'':(d>0?'+':'−')+hm(d)}</span></td></tr>`}
     const eta=start+c.p*(live?ratio:1)*1000;return `<tr class="${c===nx&&live?'next':''}"><td>${c.n}</td><td class="n">${km1(c.k)}</td><td class="n">${fmtT(eta)}</td></tr>`}).join('');
   if(j.last&&j.last.lat&&window.L){document.getElementById('map').style.display='';const ll=[j.last.lat,j.last.lng];
-    const tr=smooth((j.track||[]).concat([ll]),3);
+    const tr=TRACK.map(p=>[p[0],p[1]]).concat([ll]);
     if(!map){map=L.map('map');L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);
-      line=L.polyline(tr,{color:'#c8102e',weight:6,opacity:.85,lineCap:'round',lineJoin:'round',smoothFactor:0}).addTo(map);mk=L.circleMarker(ll,{radius:9,color:'#fff',weight:3,fillColor:'#c8102e',fillOpacity:1}).addTo(map);
+      line=L.polyline(tr,{color:'#c8102e',weight:5,opacity:.85,lineCap:'round',lineJoin:'round',smoothFactor:0}).addTo(map);mk=L.circleMarker(ll,{radius:9,color:'#fff',weight:3,fillColor:'#c8102e',fillOpacity:1}).addTo(map);
       tr.length>1?map.fitBounds(line.getBounds(),{padding:[20,20],maxZoom:15}):map.setView(ll,14)}
     else{line.setLatLngs(tr);mk.setLatLng(ll)}}
   else document.getElementById('map').style.display='none';
