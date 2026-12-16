@@ -708,6 +708,9 @@ async function openRace(n){raceSel=n;raceVals=null;cur='race';for(const b of doc
       return}
     view.innerHTML=`<div class="state">${esc(errText(e,GS))}</div>`;return}
   if(cur==='race'&&raceSel===n)render();window.scrollTo(0,0)}
+let raceTab='over';
+const raceTabsArr=(type,ns,nd,ng)=>[['over','Преглед'],ns?['seg',type==='Backyard'?'Обиколки':'Трасе по км']:null,nd&&type!=='Backyard'?['drop','Пунктове']:null,ng?['gel','Гелове']:null,['data','Цели и данни']].filter(Boolean);
+const raceTabsHtml=(T,a)=>`<div role="tablist" style="display:flex;gap:6px;overflow-x:auto;margin:4px 0 14px;padding-bottom:2px">${T.map(([k,l])=>`<button role="tab" aria-selected="${k===a}" data-rtab="${k}" style="flex:none;min-height:40px;border-radius:20px;${k===a?'background:var(--acc);color:var(--onacc);border-color:var(--acc);font-weight:600':''}">${esc(l)}</button>`).join('')}</div>`;
 function renderRace(){
   if(!raceVals){view.innerHTML=`<div class="state">Зареждам ${esc(raceSel)}…</div>`;return}
   const R=raceVals, lab=l=>{for(const r of R)for(const c of [0,3,6])if(r[c]===l)return r[c+1]||'';return ''};
@@ -722,14 +725,20 @@ function renderRace(){
     const iI=R.findIndex(r=>String(r[6]||'')==='Гел на всеки (мин)');const t2=iI>=0?String((R[iI+1]||[])[6]||''):'';if(/^Внимание/.test(t2))warn.unshift(t2.replace(/^Внимание:\s*/,'Гелове: '))}
   if(seg.length>1){charts.pace={kind:'line',series:[{pts:seg.map(r=>({x:(num(r[0])+num(r[1]))/2,y:durH(r[7])*60/num(r[4])})),color:'var(--acct)'}],fmtY:v=>pace(v*60),fmtX:v=>Math.round(v)+' км',xPad:1}}
   const every=seg.length>40?Math.ceil(seg.length/30):1;
-  view.innerHTML=`<h2>${esc(raceSel)} · ден на старта</h2>
-  <div class="tot"><div><span>Време за плана</span><b>${esc(lab('Време за плана')||'—')}</b><span>${esc(lab('Прогноза от Strava')?'прогноза '+lab('Прогноза от Strava'):'')}</span></div><div><span>Среден пейс</span><b>${esc(lab('Среден пейс (мин/км)')||'—')}</b><span>${esc(type)}</span></div><div><span>Гелове</span><b>${esc(lab('Брой гелове')||'—')}</b><span>${esc(lab('Въглехидрати реално (г/ч)')||'?')} г/ч</span></div></div>
-  ${warn.length?`<div class="msg err" style="margin-top:10px">⚠️ ${warn.map(esc).join('<br>⚠️ ')}</div>`:''}
-  <div class="acts"><button data-raceedit="1">Цели и всички данни</button></div>
-  ${seg.length>1&&type!=='Backyard'?`<h3 class="ct">Темпо по трасето</h3>${fig('pace',170)}`:''}
-  ${seg.length?`<h3 class="ct">${type==='Backyard'?'Обиколки':'Участъци'}</h3><div class="scroll"><table style="width:100%;font-size:14px;border-collapse:collapse"><thead><tr style="color:var(--mute);text-align:right"><th style="text-align:left">${type==='Backyard'?'Обиколка':'Км'}</th><th>D+</th><th>D−</th><th>Пейс</th><th>До края</th></tr></thead><tbody>${seg.map((r,i)=>{const pc=num(r[4])?pace(durH(r[7])*3600/num(r[4])):'';const up=num(r[2]),dn=num(r[3]);return `<tr style="border-top:1px solid var(--line)"><td style="padding:5px 0">${type==='Backyard'?esc(String(i+1)):esc(String(r[0]).replace(/,00$/,''))+'–'+esc(String(r[1]).replace(/,00$/,''))}</td><td class="n" style="${up>=40?'color:var(--acct);font-weight:600':''}">${esc(r[2])}</td><td class="n" style="${dn>=40?'color:var(--mute);font-weight:600':''}">${esc(r[3])}</td><td class="n">${esc(pc)}</td><td class="n"><b>${esc(r[8])}</b></td></tr>${r[12]?`<tr><td colspan="5" style="padding:6px 8px;background:var(--soft);border-radius:8px;font-weight:600">📦 ${esc(r[12])} от старта</td></tr>`:''}`}).join('')}</tbody></table></div>`:''}
-  ${gels.length?`<h3 class="ct">Кога кой гел</h3><div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Време</th><th>Км</th><th>Гел</th><th>Носиш от</th></tr></thead><tbody>${gels.map(r=>`<tr><td>${esc(r[0])}</td><td class="n"><b>${esc(r[1])}</b></td><td class="n">${esc(r[2])}</td><td>${esc(r[3])}${num(r[7])?' · кофеин':''}</td><td>${esc(r[8])}</td></tr>`).join('')}</tbody></table></div>`:''}
-  ${drop.length?`<h3 class="ct">Drop bag-ове</h3><div class="scroll"><table class="stack"><thead><tr><th>Пункт</th><th>Км</th><th>Пристигаш</th><th>Гела</th><th>Резерв</th></tr></thead><tbody>${drop.map(r=>`<tr><td>${esc(r[0])}</td><td class="n">${esc(r[1])}</td><td class="n">${esc(r[2])}</td><td class="n"><b>${esc(r[6])}</b></td><td class="n">${esc(r[7])}</td></tr>`).join('')}</tbody></table></div>`:''}`;
+  const T=raceTabsArr(type,seg.length,drop.length,gels.length);if(!T.some(t=>t[0]===raceTab))raceTab='over';
+  const kv=[['Дата',lab('Дата')],['Място',lab('Място')],['Дистанция',lab('Дистанция (км)')?lab('Дистанция (км)')+' км':''],['Изкачване',lab('Изкачване D+ (м)')?lab('Изкачване D+ (м)')+' м':''],['Прогноза от Strava (общ модел)',type==='Обикновено'?lab('Прогноза от Strava'):''],['Гел на всеки',lab('Гел на всеки (мин)')?lab('Гел на всеки (мин)')+' мин':'']].filter(x=>x[1]);
+  const dropRows=drop.filter(r=>r[0]!=='Общо'&&r[0]!=='Старт'&&num(r[1]));
+  if(raceTab!=='seg')delete charts.pace;
+  let body='';
+  if(raceTab==='over')body=`<div class="tot"><div><span>Време за плана</span><b>${esc(lab('Време за плана')||'—')}</b><span>${type==='Обикновено'?'':esc(lab('Прогноза от Strava')?'прогноза '+lab('Прогноза от Strava'):'')}</span></div><div><span>Среден пейс</span><b>${esc(lab('Среден пейс (мин/км)')||'—')}</b><span>${esc(type)}</span></div><div><span>Гелове</span><b>${esc(lab('Брой гелове')||'—')}</b><span>${esc(lab('Въглехидрати реално (г/ч)')||'?')} г/ч</span></div></div>
+  ${warn.length?`<div class="msg err" style="margin-top:10px">⚠️ ${warn.map(esc).join('<br>⚠️ ')}</div>`:'<div class="msg good" style="margin-top:10px">✓ Няма предупреждения</div>'}
+  <div class="list">${kv.map(([k,v])=>`<div class="it"><b>${esc(k)}</b><div>${esc(v)}</div></div>`).join('')}</div>
+  ${dropRows.length&&type!=='Backyard'?`<h3 class="ct">Кога трябва да си на пунктовете (от старта)</h3><table style="width:100%;font-size:15px;border-collapse:collapse">${dropRows.map(r=>`<tr style="border-top:1px solid var(--line)"><td style="padding:6px 0">${esc(r[0])} · ${esc(r[1])} км</td><td class="n"><b>${esc(r[2])}</b></td></tr>`).join('')}</table>`:''}`;
+  else if(raceTab==='seg')body=`${seg.length>1&&type!=='Backyard'?`<h3 class="ct">Темпо по трасето</h3>${fig('pace',170)}`:''}
+  <div class="scroll"><table style="width:100%;font-size:14px;border-collapse:collapse"><thead><tr style="color:var(--mute);text-align:right"><th style="text-align:left">${type==='Backyard'?'Обиколка':'Км'}</th><th>D+</th><th>D−</th><th>Пейс</th><th>До края</th></tr></thead><tbody>${seg.map((r,i)=>{const pc=num(r[4])?pace(durH(r[7])*3600/num(r[4])):'';const up=num(r[2]),dn=num(r[3]);return `<tr style="border-top:1px solid var(--line)"><td style="padding:5px 0">${type==='Backyard'?esc(String(i+1)):esc(String(r[0]).replace(/,00$/,''))+'–'+esc(String(r[1]).replace(/,00$/,''))}</td><td class="n" style="${up>=40?'color:var(--acct);font-weight:600':''}">${esc(r[2])}</td><td class="n" style="${dn>=40?'color:var(--mute);font-weight:600':''}">${esc(r[3])}</td><td class="n">${esc(pc)}</td><td class="n"><b>${esc(r[8])}</b></td></tr>${r[12]?`<tr><td colspan="5" style="padding:6px 8px;background:var(--soft);border-radius:8px;font-weight:600">📦 ${esc(r[12])} от старта</td></tr>`:''}`}).join('')}</tbody></table></div>`;
+  else if(raceTab==='gel')body=`<p class="hs">Гел на всеки <b>${esc(lab('Гел на всеки (мин)')||'?')} мин</b> · ${esc(lab('Брой гелове')||'?')} гела · ${esc(lab('Въглехидрати реално (г/ч)')||'?')} г/ч · кофеин ${esc(lab('Кофеин общо (мг)')||'0')} мг</p><div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Време</th><th>Км</th><th>Гел</th><th>Носиш от</th></tr></thead><tbody>${gels.map(r=>`<tr><td>${esc(r[0])}</td><td class="n"><b>${esc(r[1])}</b></td><td class="n">${esc(r[2])}</td><td>${esc(r[3])}${num(r[7])?' · кофеин':''}</td><td>${esc(r[8])}</td></tr>`).join('')}</tbody></table></div>`;
+  else if(raceTab==='drop')body=`<p class="hs">„Пристигаш“ е времето от старта, на което трябва да си там по плана.</p><div class="scroll"><table class="stack"><thead><tr><th>Пункт</th><th>Км</th><th>Пристигаш</th><th>Гела</th><th>Резерв</th></tr></thead><tbody>${drop.map(r=>`<tr><td>${esc(r[0])}</td><td class="n">${esc(r[1])}</td><td class="n"><b>${esc(r[2])}</b></td><td class="n">${esc(r[6])}</td><td class="n">${esc(r[7])}</td></tr>`).join('')}</tbody></table></div>`;
+  view.innerHTML=`<h2>${esc(raceSel)} · ден на старта</h2>${raceTabsHtml(T,raceTab)}${body}`;
 }
 // ---------- day-card touches ----------
 const typeColor=d=>/^Почивка/.test(d)?'transparent':/^(Бърза|Тест|Състезание)/.test(d)?'#d62d20':/^Баири/.test(d)?'#c77700':/^Равно темпо/.test(d)?'#e8875c':/^(Дълго|Backyard)/.test(d)?'#2f6db5':/^Средно дълго/.test(d)?'#4f86c6':'#8a8f98';
@@ -1014,7 +1023,8 @@ function renderSheet(){
       if(chk&&!nchk)out+=`<div class="msg good">✓ Няма предупреждения</div>`;return out});
     body=`<div class="list">${blk.join('')}</div>`;
   }
-  view.innerHTML=`<h2>Цялата таблица</h2><label>Лист<select id="shsel">${sheetList.map(t=>`<option ${t===sheetSel?'selected':''}>${esc(t)}</option>`).join('')}</select></label>
+  const rT=isRace&&raceTab==='data';
+  view.innerHTML=`${rT?`<h2>${esc(sheetSel)} · ден на старта</h2>${raceTabsHtml(raceTabsArr('',1,1,1),'data')}`:`<h2>Цялата таблица</h2><label>Лист<select id="shsel">${sheetList.map(t=>`<option ${t===sheetSel?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`}
   <div class="sheetbar"><span><span class="sw"></span> за попълване</span><span>· натисни клетка, за да я смениш · сивите са формули</span></div>
   <div id="shv" style="margin-top:12px">${body}</div>${cellEd?cellEditor():''}`;
 }
@@ -1097,7 +1107,7 @@ function msg(row,t,cls){const m=document.getElementById('m'+row);if(m){m.hidden=
 
 document.getElementById('races').addEventListener('click',async e=>{const b=e.target.closest('button[data-race]');if(!b)return;openRace(b.dataset.race)});
 async function openRaceSheet(n){sheetSel=n;sheetVals=null;await setView('sheet');if(sheetList&&sheetList.includes(n))loadSheet(n);else{const el=document.getElementById('shv');if(el)el.textContent='Няма лист с име „'+n+'“.'}}
-document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setView(b.dataset.v)});
+document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b){raceTab='over';setView(b.dataset.v)}});
 view.addEventListener('click',async e=>{
   const td=e.target.closest('[data-cell]');
   if(td){const[i,j]=td.dataset.cell.split(':').map(Number);cellEd={i,j,c:(sheetVals[i]?.values?.[j])||{}};render();document.querySelector('#cellf [name=v]')?.focus();return}
@@ -1115,7 +1125,8 @@ view.addEventListener('click',async e=>{
   if(b.dataset.fr){fmRange=b.dataset.fr;render();return}
   if(b.dataset.chk){const row=+b.dataset.chk,r=checks[row-1];const nv=String(r[3]||'').trim()?'':'✓';r[3]=nv;render();
     try{await call(GS,'update_values',{spreadsheetId:SID,range:'Проверка!D'+row,values:[[nv]]},{cache:false})}catch(err){r[3]=nv?'':'✓';render();alertMsg(errText(err,GS))}return}
-  if(b.dataset.raceedit){openRaceSheet(raceSel);return}
+  if(b.dataset.rtab){const k=b.dataset.rtab,n=cur==='race'?raceSel:sheetSel;raceTab=k;if(k==='data'){raceSel=n;openRaceSheet(n)}else if(cur==='race')render();else openRace(n);window.scrollTo(0,0);return}
+  if(b.dataset.raceedit){raceTab='data';openRaceSheet(raceSel);return}
   if(b.dataset.raceadd){addRace=true;render();document.querySelector('#racef [name=n]')?.focus();return}
   if(b.dataset.raceclose){addRace=false;render();return}
   if(b.id==='prev'){const w=new Date(weekStart);w.setDate(w.getDate()-7);goWeek(w)}
