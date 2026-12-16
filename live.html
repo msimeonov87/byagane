@@ -53,7 +53,7 @@ async function load(){
   const tNow=j.last&&j.last.t?j.last.t*1000:(j.updated?j.updated*1000:Date.now());
   const live=j.status===1&&kmNow>0, started=Date.now()>=start;
   const elapsed=(tNow-start)/1000, pNow=planSec(plan,kmNow), ratio=live&&pNow>600?elapsed/pNow:1;
-  const cps=RACE.cps.map(([n,k])=>{const tk=k*scale,p=planSec(plan,tk);const pt=live&&kmNow>=tk?passTime(samples.concat([[tNow/1000,kmNow]]),tk):null;return{n,k,tk,p,pt}});
+  const cps=RACE.cps.map(([n,k])=>{const tk=k*scale,p=planSec(plan,tk);const pt=live&&kmNow>=tk?passTime([[start/1000,0]].concat(samples,[[tNow/1000,kmNow]]),tk):null;return{n,k,tk,p,pt}});
   const nx=cps.find(c=>!c.pt);
   // горна карта
   let h='';
@@ -63,7 +63,7 @@ async function load(){
     h=`<div class="row"><div><div class="mute">Пробягани</div><div class="big">${km1(kmNow)} км</div><div class="mute">от ${km1(RACE.trackKm)} · ${hm(elapsed)} ч от старта</div></div>
     <div><div class="mute">Спрямо плана</div><div class="big ${d>120?'late':'ok'}">${Math.abs(d)<120?'по план':(d>0?'+':'−')+hm(d)}</div><div class="mute">${Math.abs(d)<120?'':(d>0?'зад плана':'пред плана')}</div></div></div>
     <div class="bar"><i style="width:${Math.min(100,kmNow/RACE.trackKm*100)}%"></i></div>
-    ${nx?`<p style="margin:12px 0 0">Следващ пункт: <b>${nx.n}</b> (${km1(nx.k)} км) – очакван в <b>${fmtT(start+nx.p*ratio*1000)}</b> <span class="mute">· по план ${fmtT(start+nx.p*1000)}</span></p>`:'<p><b>Финиширал!</b></p>'}
+    ${nx?`<p style="margin:12px 0 0">Следващ пункт: <b>${nx.n}</b> (${km1(nx.k)} км) – очакван ${start+nx.p*ratio*1000<Date.now()?'<b>всеки момент</b>':'в <b>'+fmtT(start+nx.p*ratio*1000)+'</b>'} <span class="mute">· по план ${fmtT(start+nx.p*1000)}</span></p>`:'<p><b>Финиширал!</b></p>'}
     <p class="mute" style="margin:6px 0 0">Обновено в ${fmtT(tNow)}${age>20?' – <span class="late">няма нови данни от '+Math.round(age)+' мин (може да е без покритие)</span>':''}</p>`}
   document.getElementById('now').innerHTML=h;
   document.getElementById('note').textContent=live?'✓ = минат пункт (час и разлика спрямо плана). Очакваните часове са по сегашното темпо.':'Очаквани часове по плана при старт в '+fmtT(start)+'.';
