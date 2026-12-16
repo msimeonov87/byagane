@@ -51,7 +51,7 @@ function planSec(plan,k){ // секунди от старта до км k по �
   if(TEST)return k*600; if(!plan||!plan.segs||!plan.segs.length)return null;const S=plan.segs;
   for(let i=0;i<S.length;i++){const a=S[i],b=S[i+1]||[plan.km,plan.total];if(k<=b[0])return a[1]+(b[1]-a[1])*Math.max(0,(k-a[0]))/Math.max(1e-6,(b[0]-a[0]))}
   return plan.total}
-let TRACK=[],SINCE=0,ROUTE=null,cpLayer=null,doneLine=null,routeLine=null,rIdx=0;
+let LASTT=0,REFILL=false,TRACK=[],SINCE=0,ROUTE=null,cpLayer=null,doneLine=null,routeLine=null,rIdx=0;
 function polyDec(str){const pts=[];let i=0,la=0,lo=0;const nx=()=>{let r=0,sh=0,b;do{b=str.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);return r&1?~(r>>1):r>>1};while(i<str.length){la+=nx();lo+=nx();pts.push([la/1e5,lo/1e5])}return pts}
 function hav(a,b){const r=Math.PI/180,dla=(b[0]-a[0])*r,dlo=(b[1]-a[1])*r,h=Math.sin(dla/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dlo/2)**2;return 12742000*Math.asin(Math.sqrt(h))}
 function routeAt(km){const R=ROUTE,m=km*1000;let i=R.cum.findIndex(c=>c>=m);if(i<=0)return R.pts[Math.max(0,i)];const f=(m-R.cum[i-1])/Math.max(1e-6,R.cum[i]-R.cum[i-1]);return [R.pts[i-1][0]+(R.pts[i][0]-R.pts[i-1][0])*f,R.pts[i-1][1]+(R.pts[i][1]-R.pts[i-1][1])*f]}
@@ -96,6 +96,8 @@ async function load(){
   // следата: идват само точките след SINCE; последните 30 мин се презаписват всеки път (COROS още ги слива)
   TRACK=TRACK.filter(p=>p[2]<=SINCE).concat((j.track||[]).filter(p=>p[2]>SINCE));
   if(TRACK.length)SINCE=Math.max(0,TRACK[TRACK.length-1][2]-1800);
+  // след прекъсване на покритието (>25 мин без нови данни) – при следващото обновяване изтегля цялата следа наново, за да се попълни и дупката
+  {const lt=j.last&&j.last.t||0;if(lt&&LASTT&&lt-LASTT>1500)REFILL=true;if(lt)LASTT=lt;if(REFILL&&!DEMO){REFILL=false;SINCE=0;TRACK=[]}}
   const plan=j.plan, scale=RACE.trackKm/RACE.officialKm;
   const start=TEST&&j.detail&&j.detail.startMs?j.detail.startMs:RACE.start;
   const kmW=j.detail&&j.detail.km!=null?j.detail.km:0, kmG=j.gpsKm||0;
