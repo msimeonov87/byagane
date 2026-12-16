@@ -717,10 +717,14 @@ function renderRace(){
   const drop=[];if(iD>=0)for(let i=iD+2;i<R.length;i++){const r=R[i];if(!r||!r[0])break;drop.push(r);if(r[0]==='Общо')break}
   const gels=[];if(iG>=0)for(let i=iG+2;i<R.length;i++){const r=R[i];if(!r||!r[0])break;gels.push(r)}
   const type=lab('Тип');
+  // проверки от листа (ПРОВЕРКИ в колона E + бележката под „Гел на всеки (мин)“)
+  const warn=[];{const iP=R.findIndex(r=>String(r[3]||'')==='ПРОВЕРКИ');if(iP>=0)for(let i=iP+1;i<iP+8&&i<R.length;i++){const t=String((R[i]||[])[3]||'');if(t&&!/^↓/.test(t))warn.push(t)}
+    const iI=R.findIndex(r=>String(r[6]||'')==='Гел на всеки (мин)');const t2=iI>=0?String((R[iI+1]||[])[6]||''):'';if(/^Внимание/.test(t2))warn.unshift(t2.replace(/^Внимание:\s*/,'Гелове: '))}
   if(seg.length>1){charts.pace={kind:'line',series:[{pts:seg.map(r=>({x:(num(r[0])+num(r[1]))/2,y:durH(r[7])*60/num(r[4])})),color:'var(--acct)'}],fmtY:v=>pace(v*60),fmtX:v=>Math.round(v)+' км',xPad:1}}
   const every=seg.length>40?Math.ceil(seg.length/30):1;
   view.innerHTML=`<h2>${esc(raceSel)} · ден на старта</h2>
   <div class="tot"><div><span>Време за плана</span><b>${esc(lab('Време за плана')||'—')}</b><span>${esc(lab('Прогноза от Strava')?'прогноза '+lab('Прогноза от Strava'):'')}</span></div><div><span>Среден пейс</span><b>${esc(lab('Среден пейс (мин/км)')||'—')}</b><span>${esc(type)}</span></div><div><span>Гелове</span><b>${esc(lab('Брой гелове')||'—')}</b><span>${esc(lab('Въглехидрати реално (г/ч)')||'?')} г/ч</span></div></div>
+  ${warn.length?`<div class="msg err" style="margin-top:10px">⚠️ ${warn.map(esc).join('<br>⚠️ ')}</div>`:''}
   <div class="acts"><button data-raceedit="1">Цели и всички данни</button></div>
   ${seg.length>1&&type!=='Backyard'?`<h3 class="ct">Темпо по трасето</h3>${fig('pace',170)}`:''}
   ${seg.length?`<h3 class="ct">${type==='Backyard'?'Обиколки':'Участъци'}</h3><div class="scroll"><table style="width:100%;font-size:14px;border-collapse:collapse"><thead><tr style="color:var(--mute);text-align:right"><th style="text-align:left">${type==='Backyard'?'Обиколка':'Км'}</th><th>D+</th><th>D−</th><th>Пейс</th><th>До края</th></tr></thead><tbody>${seg.map((r,i)=>{const pc=num(r[4])?pace(durH(r[7])*3600/num(r[4])):'';const up=num(r[2]),dn=num(r[3]);return `<tr style="border-top:1px solid var(--line)"><td style="padding:5px 0">${type==='Backyard'?esc(String(i+1)):esc(String(r[0]).replace(/,00$/,''))+'–'+esc(String(r[1]).replace(/,00$/,''))}</td><td class="n" style="${up>=40?'color:var(--acct);font-weight:600':''}">${esc(r[2])}</td><td class="n" style="${dn>=40?'color:var(--mute);font-weight:600':''}">${esc(r[3])}</td><td class="n">${esc(pc)}</td><td class="n"><b>${esc(r[8])}</b></td></tr>${r[12]?`<tr><td colspan="5" style="padding:6px 8px;background:var(--soft);border-radius:8px;font-weight:600">📦 ${esc(r[12])} от старта</td></tr>`:''}`}).join('')}</tbody></table></div>`:''}
