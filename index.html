@@ -996,10 +996,13 @@ function renderSheet(){
     const rows=sheetVals.map((r,i)=>({i,c:(r.values||[])}));
     const stop=rows.findIndex(r=>/^ТРАСЕ И ТЕМПО/.test(String(r.c[1]?.formattedValue||'')));
     const top=stop>0?rows.slice(0,stop):rows;
-    const blk=[[1,2],[4,5],[7,8]].map(([l,v])=>{let out='',chk=false,nchk=0;
+    const blk=[[1,2],[4,5],[7,8]].map(([l,v])=>{let out='',chk=false,nchk=0,skip=false;
       for(const r of top){const L=r.c[l],V=r.c[v];const lt=L&&L.formattedValue,vt=V&&V.formattedValue;if(!lt&&!vt)continue;
-        const noVal=lt&&!vt&&!(V&&V.userEnteredValue)&&!isY(V);
-        if(noVal&&lt===lt.toUpperCase()&&/[А-ЯA-Z]/.test(lt)){if(chk&&!nchk)out+=`<div class="msg good">✓ Няма предупреждения</div>`;chk=lt==='ПРОВЕРКИ';nchk=0;out+=`<h3 style="font-size:17px;margin:18px 0 4px;color:${chk?'var(--red)':'var(--acct)'}">${esc(chk?'Предупреждения':lt)}</h3>`;continue}
+        const noVal=lt&&!vt&&!(V&&V.userEnteredValue)&&!isY(V), isHead=noVal&&lt===lt.toUpperCase()&&/[А-ЯA-Z]/.test(lt);
+        if(isHead)skip=false;if(skip)continue;
+        if(lt==='Тип'&&l===7&&vt==='Обикновено')skip=true;
+        if(lt==='Предупреждение'){if(vt)out+=`<div class="msg err">⚠️ ${esc(vt)}</div>`;continue}
+        if(isHead){if(chk&&!nchk)out+=`<div class="msg good">✓ Няма предупреждения</div>`;chk=lt==='ПРОВЕРКИ';nchk=0;out+=`<h3 style="font-size:17px;margin:18px 0 4px;color:${chk?'var(--red)':'var(--acct)'}">${esc(chk?'Предупреждения':lt)}</h3>`;continue}
         if(noVal){if(/^↓/.test(lt)||/^Състезание ·/.test(lt))continue;
           if(/^Внимание/.test(lt)){out+=`<div class="msg err">⚠️ ${esc(lt.replace(/^Внимание:\s*/,''))}</div>`;continue}
           if(chk){nchk++;out+=`<div class="msg err">⚠️ ${esc(lt)}</div>`;continue}
