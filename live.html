@@ -38,6 +38,8 @@ const fmtD=ms=>new Intl.DateTimeFormat('bg-BG',{timeZone:RACE.tz,weekday:'short'
 const hm=s=>{s=Math.round(Math.abs(s)/60);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 const km1=k=>k.toFixed(k<10?2:1).replace('.',',');
 let map,mk,line;
+function smooth(p,n){ // заобля ъглите (Chaikin), без да мести началото и края
+  for(let k=0;k<n&&p.length>2;k++){const q=[p[0]];for(let i=0;i<p.length-1;i++){const a=p[i],b=p[i+1];q.push([a[0]*.75+b[0]*.25,a[1]*.75+b[1]*.25],[a[0]*.25+b[0]*.75,a[1]*.25+b[1]*.75])}q.push(p[p.length-1]);p=q}return p}
 function planSec(plan,k){ // секунди от старта до км k по плана
   if(TEST)return k*600; if(!plan||!plan.segs||!plan.segs.length)return null;const S=plan.segs;
   for(let i=0;i<S.length;i++){const a=S[i],b=S[i+1]||[plan.km,plan.total];if(k<=b[0])return a[1]+(b[1]-a[1])*Math.max(0,(k-a[0]))/Math.max(1e-6,(b[0]-a[0]))}
@@ -71,9 +73,9 @@ async function load(){
     if(c.pt){const d=(c.pt-start)/1000-c.p;return `<tr class="done"><td>✓ ${c.n}</td><td class="n">${km1(c.k)}</td><td class="n">${fmtT(c.pt)} <span class="${d>120?'late':'ok'}">${Math.abs(d)<120?'':(d>0?'+':'−')+hm(d)}</span></td></tr>`}
     const eta=start+c.p*(live?ratio:1)*1000;return `<tr class="${c===nx&&live?'next':''}"><td>${c.n}</td><td class="n">${km1(c.k)}</td><td class="n">${fmtT(eta)}</td></tr>`}).join('');
   if(j.last&&j.last.lat&&window.L){document.getElementById('map').style.display='';const ll=[j.last.lat,j.last.lng];
-    const tr=(j.track||[]).concat([ll]);
+    const tr=smooth((j.track||[]).concat([ll]),3);
     if(!map){map=L.map('map');L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);
-      line=L.polyline(tr,{color:'#c8102e',weight:4,opacity:.8}).addTo(map);mk=L.circleMarker(ll,{radius:9,color:'#fff',weight:3,fillColor:'#c8102e',fillOpacity:1}).addTo(map);
+      line=L.polyline(tr,{color:'#c8102e',weight:6,opacity:.85,lineCap:'round',lineJoin:'round',smoothFactor:0}).addTo(map);mk=L.circleMarker(ll,{radius:9,color:'#fff',weight:3,fillColor:'#c8102e',fillOpacity:1}).addTo(map);
       tr.length>1?map.fitBounds(line.getBounds(),{padding:[20,20],maxZoom:15}):map.setView(ll,14)}
     else{line.setLatLngs(tr);mk.setLatLng(ll)}}
   else document.getElementById('map').style.display='none';
