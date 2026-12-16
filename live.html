@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="bg"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Миша на живо – Ultrabalaton</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--ink:#1d1d1b;--mute:#6b6b66;--line:#e6e4de;--soft:#f6f5f1;--red:#c8102e;--ok:#1a7f37;--warn:#b45309}
+*{box-sizing:border-box}body{font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);margin:0;background:#fff}
+main{max-width:720px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0}h2{font-size:17px;margin:22px 0 8px}.mute{color:var(--mute);font-size:14px}
+.card{background:var(--soft);border-radius:14px;padding:14px;margin:12px 0}
+.big{font-size:28px;font-weight:600;line-height:1.2}.row{display:flex;gap:10px;flex-wrap:wrap}.row>div{flex:1;min-width:140px}
+#map{height:260px;border-radius:14px;margin:12px 0;background:var(--soft)}
+table{width:100%;border-collapse:collapse;font-size:15px}td{padding:7px 4px;border-top:1px solid var(--line);vertical-align:top}td.n{text-align:right;white-space:nowrap}
+tr.done td{color:var(--mute)}tr.next td{background:#fff4e5;font-weight:600}
+.ok{color:var(--ok)}.late{color:var(--warn)}.btn{display:inline-block;padding:10px 14px;border-radius:10px;border:1px solid var(--line);text-decoration:none;color:var(--ink);background:#fff;margin:4px 6px 0 0}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--red)}
+</style></head><body><main>
+<h1 id="title">Ultrabalaton</h1>
+<p class="mute" id="sub">Миша · 206,6 км около Балатон</p>
+<div class="card" id="now"><span class="mute">Зареждам…</span></div>
+<div id="map"></div>
+<a class="btn" id="coros" target="_blank" rel="noopener">Картата на COROS ↗</a>
+<h2>Пунктове</h2>
+<p class="mute" id="note"></p>
+<table id="tbl"></table>
+<p class="mute" style="margin-top:18px">Местоположението идва от часовника през COROS и се обновява на около 5–10 минути. Часовете са по унгарско време.</p>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const API='https://script.google.com/macros/s/AKfycbzn1fHSnrCF7VFbg5CyuFUQzRaVncgacwI6NKsFwaGxknoJxrOGtlBRHm1N0zx-yjp7jg/exec';
+const Q=new URLSearchParams(location.search), TEST=Q.get('test')==='1';
+const RACE={sheet:'Ultrabalaton',name:'Ultrabalaton 2027',start:Date.UTC(2027,3,23,5,0,0),officialKm:210,trackKm:206.6,tz:'Europe/Budapest',coros:'https://s.coros.com/TU3Lcn4f',
+ cps:[['Fövenyes',11.7],['Zánka',20],['Révfülöp',29.8],['Badacsonyörs',40.1],['Badacsonytördemic',49.5],['Balatongyörök',60],['Keszthely',73.6],['Balatonberény',85.6],['Balatonmáriafürdő',94.8],['Fonyód',106.2],['Balatonlelle',120.9],['Balatonszárszó',131.1],['Zamárdi',141.8],['Siófok – запад',149.3],['Siófok – кампус',152.6],['Siófok-Sóstó',159.9],['Balatonakarattya',170.4],['Balatonfűzfő',181.9],['Balatonalmádi',191.3],['Csopak',202],['Финал',210]]};
+if(TEST){RACE.name='Проба (разходка)';RACE.cps=[...Array(10)].map((_,i)=>['Тест '+(i+1),(i+1)*0.25]);RACE.officialKm=RACE.trackKm=1;RACE.tz=Intl.DateTimeFormat().resolvedOptions().timeZone}
+document.getElementById('title').textContent=RACE.name;document.getElementById('coros').href=RACE.coros;
+const fmtT=ms=>new Intl.DateTimeFormat('bg-BG',{timeZone:RACE.tz,hour:'2-digit',minute:'2-digit'}).format(ms);
+const fmtD=ms=>new Intl.DateTimeFormat('bg-BG',{timeZone:RACE.tz,weekday:'short',hour:'2-digit',minute:'2-digit'}).format(ms);
+const hm=s=>{s=Math.round(Math.abs(s)/60);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const km1=k=>k.toFixed(1).replace('.',',');
+let map,mk,line;
+function planSec(plan,k){ // секунди от старта до км k по плана
+  if(TEST)return k*600; if(!plan||!plan.segs||!plan.segs.length)return null;const S=plan.segs;
+  for(let i=0;i<S.length;i++){const a=S[i],b=S[i+1]||[plan.km,plan.total];if(k<=b[0])return a[1]+(b[1]-a[1])*Math.max(0,(k-a[0]))/Math.max(1e-6,(b[0]-a[0]))}
+  return plan.total}
+function passTime(samples,k){ // кога е минал км k (интерполация между измерванията)
+  for(let i=0;i<samples.length;i++){const [t,x]=samples[i];if(x>=k){if(i===0)return t*1000;const [t0,x0]=samples[i-1];return (t0+(t-t0)*(k-x0)/Math.max(1e-6,x-x0))*1000}}return null}
+async function load(){
+  let j;try{j=await (await fetch(API+'?live=1&race='+encodeURIComponent(RACE.sheet))).json()}catch(e){document.getElementById('now').innerHTML='<span class="late">Няма връзка със сървъра. Опитвам пак след минута.</span>';return}
+  if(!j.ok){document.getElementById('now').innerHTML='<span class="late">'+(j.msg||'Грешка')+'</span>';return}
+  const plan=j.plan, scale=RACE.trackKm/RACE.officialKm;
+  const start=TEST&&j.detail&&j.detail.startMs?j.detail.startMs:RACE.start;
+  const samples=(j.samples||[]).slice();const kmNow=j.detail&&j.detail.km!=null?j.detail.km:(samples.length?samples[samples.length-1][1]:0);
+  const tNow=j.last&&j.last.t?j.last.t*1000:(j.updated?j.updated*1000:Date.now());
+  const live=j.status===1&&kmNow>0, started=Date.now()>=start;
+  const elapsed=(tNow-start)/1000, pNow=planSec(plan,kmNow), ratio=live&&pNow>600?elapsed/pNow:1;
+  const cps=RACE.cps.map(([n,k])=>{const tk=k*scale,p=planSec(plan,tk);const pt=live&&kmNow>=tk?passTime(samples.concat([[tNow/1000,kmNow]]),tk):null;return{n,k,tk,p,pt}});
+  const nx=cps.find(c=>!c.pt);
+  // горна карта
+  let h='';
+  if(!started&&!live){h=`<div class="mute">Стартът е</div><div class="big">${fmtD(start)}</div><div class="mute">след ${hm((start-Date.now())/1000)} ч · прогноза ${plan&&plan.total?hm(plan.total):'—'}</div>`}
+  else if(!live){h=`<div class="big">Проследяването не е активно</div><div class="mute">Последно: ${samples.length?km1(samples[samples.length-1][1])+' км в '+fmtT(samples[samples.length-1][0]*1000):'няма данни'}</div>`}
+  else{const d=elapsed-pNow;const age=(Date.now()-tNow)/60000;
+    h=`<div class="row"><div><div class="mute">Пробягани</div><div class="big">${km1(kmNow)} км</div><div class="mute">от ${km1(RACE.trackKm)} · ${hm(elapsed)} ч от старта</div></div>
+    <div><div class="mute">Спрямо плана</div><div class="big ${d>120?'late':'ok'}">${Math.abs(d)<120?'по план':(d>0?'+':'−')+hm(d)}</div><div class="mute">${Math.abs(d)<120?'':(d>0?'зад плана':'пред плана')}</div></div></div>
+    <div class="bar"><i style="width:${Math.min(100,kmNow/RACE.trackKm*100)}%"></i></div>
+    ${nx?`<p style="margin:12px 0 0">Следващ пункт: <b>${nx.n}</b> (${km1(nx.k)} км) – очакван в <b>${fmtT(start+nx.p*ratio*1000)}</b> <span class="mute">· по план ${fmtT(start+nx.p*1000)}</span></p>`:'<p><b>Финиширал!</b></p>'}
+    <p class="mute" style="margin:6px 0 0">Обновено в ${fmtT(tNow)}${age>20?' – <span class="late">няма нови данни от '+Math.round(age)+' мин (може да е без покритие)</span>':''}</p>`}
+  document.getElementById('now').innerHTML=h;
+  document.getElementById('note').textContent=live?'✓ = минат пункт (час и разлика спрямо плана). Очакваните часове са по сегашното темпо.':'Очаквани часове по плана при старт в '+fmtT(start)+'.';
+  document.getElementById('tbl').innerHTML='<tr class="mute"><td>Пункт</td><td class="n">Км</td><td class="n">Час</td></tr>'+cps.map(c=>{
+    if(c.pt){const d=(c.pt-start)/1000-c.p;return `<tr class="done"><td>✓ ${c.n}</td><td class="n">${km1(c.k)}</td><td class="n">${fmtT(c.pt)} <span class="${d>120?'late':'ok'}">${Math.abs(d)<120?'':(d>0?'+':'−')+hm(d)}</span></td></tr>`}
+    const eta=start+c.p*(live?ratio:1)*1000;return `<tr class="${c===nx&&live?'next':''}"><td>${c.n}</td><td class="n">${km1(c.k)}</td><td class="n">${fmtT(eta)}</td></tr>`}).join('');
+  if(j.last&&j.last.lat&&window.L){document.getElementById('map').style.display='';const ll=[j.last.lat,j.last.lng];
+    if(!map){map=L.map('map').setView(ll,13);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);mk=L.circleMarker(ll,{radius:9,color:'#c8102e',fillOpacity:.9}).addTo(map)}
+    else{mk.setLatLng(ll);map.panTo(ll)}}
+  else document.getElementById('map').style.display='none';
+}
+load();setInterval(load,60000);
+</script></body></html>
