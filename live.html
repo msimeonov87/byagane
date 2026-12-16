@@ -93,7 +93,7 @@ async function load(){
   const nx=cps.find(c=>!c.pt);
   // горна карта
   let h='';
-  if(!started&&!live){h=`<div class="mute">Стартът е</div><div class="big">${fmtD(start)}</div><div class="mute">след ${hm((start-Date.now())/1000)} ч · прогноза ${plan&&plan.total?hm(plan.total):'—'}</div>`}
+  if(!started&&!live){h=`<div class="mute">Стартът е</div><div class="big">${new Intl.DateTimeFormat('bg-BG',{timeZone:RACE.tz,day:'numeric',month:'long'}).format(start)}, ${fmtT(start)}</div><div class="mute">след ${(start-Date.now())>172800e3?Math.ceil((start-Date.now())/864e5)+' дни':hm((start-Date.now())/1000)+' ч'} · прогноза ${plan&&plan.total?hm(plan.total):'—'}</div>`}
   else if(!live){h=`<div class="big">Проследяването не е активно</div><div class="mute">Последно: ${kmNow?km1(kmNow)+' км'+(j.last?' в '+fmtT(j.last.t*1000):''):'няма данни'}</div>`}
   else{const d=elapsed-pNow;const age=(Date.now()-tNow)/60000;
     h=`<div class="row"><div><div class="mute">Пробягани</div><div class="big">${km1(kmNow)} км</div><div class="mute">от ${km1(RACE.trackKm)} · ${hm(elapsed)} ч от старта</div></div>
