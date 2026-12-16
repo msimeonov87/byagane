@@ -28,7 +28,8 @@ tr.done td{color:var(--mute)}tr.next td{background:#fff4e5;font-weight:600}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const API='https://script.google.com/macros/s/AKfycbzn1fHSnrCF7VFbg5CyuFUQzRaVncgacwI6NKsFwaGxknoJxrOGtlBRHm1N0zx-yjp7jg/exec';
-const Q=new URLSearchParams(location.search), TEST=Q.get('test')==='1';
+const Q=new URLSearchParams(location.search), TEST=Q.get('test')==='1', DEMO=Number(Q.get('demo'))||0;
+let FAKE=0;const NOW=()=>FAKE||Date.now();
 const RACE={sheet:'Ultrabalaton',name:'Ultrabalaton 2027',start:Date.UTC(2027,3,23,5,0,0),officialKm:210,trackKm:206.6,tz:'Europe/Budapest',coros:'https://s.coros.com/TU3Lcn4f',
  cps:[['Fövenyes',11.7],['Zánka',20],['Révfülöp',29.8],['Badacsonyörs',40.1],['Badacsonytördemic',49.5],['Balatongyörök',60],['Keszthely',73.6],['Balatonberény',85.6],['Balatonmáriafürdő',94.8],['Fonyód',106.2],['Balatonlelle',120.9],['Balatonszárszó',131.1],['Zamárdi',141.8],['Siófok – запад',149.3],['Siófok – кампус',152.6],['Siófok-Sóstó',159.9],['Balatonakarattya',170.4],['Balatonfűzfő',181.9],['Balatonalmádi',191.3],['Csopak',202],['Финал',210]]};
 {const r=Q.get('race');if(r&&r!==RACE.sheet){Object.assign(RACE,{sheet:r,name:r,cps:[],officialKm:0,trackKm:0,start:0})}}
@@ -78,6 +79,13 @@ function passAt(j,g){ // час (ms), когато е минат км g по GPS
 async function load(){
   let j;try{j=await (await fetch(API+'?live=1&race='+encodeURIComponent(RACE.sheet)+'&since='+SINCE)).json()}catch(e){document.getElementById('now').innerHTML='<span class="late">Няма връзка със сървъра. Опитвам пак след малко.</span>';return}
   if(!j.ok){document.getElementById('now').innerHTML='<span class="late">'+(j.msg||'Грешка')+'</span>';return}
+  if(DEMO&&j.plan){ // показно: как изглежда на км DEMO, ако е 4% по-бавно от плана
+    if(j.route&&j.route.enc&&!ROUTE){const pts=polyDec(j.route.enc),cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+hav(pts[i-1],pts[i]));ROUTE={pts,cum,len:cum[cum.length-1]/1000}}
+    const sl=1.04,st=0.25,mk=[];for(let k=st;k<=DEMO+1e-9;k+=st)mk.push(Math.round(RACE.start/1000+planSec(j.plan,k)*sl));
+    const tt=RACE.start+planSec(j.plan,DEMO)*sl*1000;FAKE=tt+60e3;
+    const p=ROUTE?routeAt(DEMO*ROUTE.len/RACE.trackKm):[46.94,17.89];
+    Object.assign(j,{status:1,detail:{km:DEMO},gpsKm:DEMO,marks:mk,step:st,last:{lat:p[0],lng:p[1],t:Math.round(tt/1000)},track:[]});
+    document.getElementById('title').textContent=RACE.name+' – показно (км '+DEMO+')'}
   // следата: идват само точките след SINCE; последните 30 мин се презаписват всеки път (COROS още ги слива)
   TRACK=TRACK.filter(p=>p[2]<=SINCE).concat((j.track||[]).filter(p=>p[2]>SINCE));
   if(TRACK.length)SINCE=Math.max(0,TRACK[TRACK.length-1][2]-1800);
@@ -86,21 +94,21 @@ async function load(){
   const kmW=j.detail&&j.detail.km!=null?j.detail.km:0, kmG=j.gpsKm||0;
   const f=kmG>0.05&&kmW>0?Math.min(1.03,Math.max(0.97,kmW/kmG)):1; // часовник/GPS – малка корекция, за да съвпадат с часовника
   const kmNow=kmG?kmG*f:kmW; // GPS км се обновяват на 15 сек, коригирани към км на часовника
-  const tNow=j.last&&j.last.t?j.last.t*1000:(j.updated?j.updated*1000:Date.now());
-  const live=j.status===1&&kmNow>0&&(TEST||!RACE.start||tNow>=RACE.start-3600e3), started=Date.now()>=start; // проследяване от преди старта (напр. проба) не се брои
+  const tNow=j.last&&j.last.t?j.last.t*1000:(j.updated?j.updated*1000:NOW());
+  const live=j.status===1&&kmNow>0&&(TEST||!RACE.start||tNow>=RACE.start-3600e3), started=NOW()>=start; // проследяване от преди старта (напр. проба) не се брои
   const elapsed=(tNow-start)/1000, pNow=planSec(plan,kmNow), ratio=live&&pNow>600?elapsed/pNow:1;
   const cps=RACE.cps.map(([n,k])=>{const tk=k*scale,p=planSec(plan,tk);const pt=live&&kmNow>=tk?passAt(j,tk/f):null;return{n,k,tk,p,pt}});
   const nx=cps.find(c=>!c.pt);
   // горна карта
   let h='';
-  if(!started&&!live){h=`<div class="mute">Стартът е</div><div class="big">${new Intl.DateTimeFormat('bg-BG',{timeZone:RACE.tz,day:'numeric',month:'long'}).format(start)}, ${fmtT(start)}</div><div class="mute">след ${(start-Date.now())>172800e3?Math.ceil((start-Date.now())/864e5)+' дни':hm((start-Date.now())/1000)+' ч'} · прогноза ${plan&&plan.total?hm(plan.total):'—'}</div>`}
+  if(!started&&!live){h=`<div class="mute">Стартът е</div><div class="big">${new Intl.DateTimeFormat('bg-BG',{timeZone:RACE.tz,day:'numeric',month:'long'}).format(start)}, ${fmtT(start)}</div><div class="mute">след ${(start-NOW())>172800e3?Math.ceil((start-NOW())/864e5)+' дни':hm((start-NOW())/1000)+' ч'} · прогноза ${plan&&plan.total?hm(plan.total):'—'}</div>`}
   else if(!live){h=`<div class="big">Проследяването не е активно</div><div class="mute">Последно: ${kmNow?km1(kmNow)+' км'+(j.last?' в '+fmtT(j.last.t*1000):''):'няма данни'}</div>`}
-  else{const d=elapsed-pNow;const age=(Date.now()-tNow)/60000;
+  else{const d=elapsed-pNow;const age=(NOW()-tNow)/60000;
     h=`<div class="row"><div><div class="mute">Пробягани</div><div class="big">${km1(kmNow)} км</div><div class="mute">от ${km1(RACE.trackKm)} · ${hm(elapsed)} ч от старта</div></div>
     <div><div class="mute">Спрямо плана</div><div class="big ${d>120?'late':'ok'}">${Math.abs(d)<120?'по план':(d>0?'+':'−')+hm(d)}</div><div class="mute">${Math.abs(d)<120?'':(d>0?'зад плана':'пред плана')}</div></div></div>
     <div class="bar"><i style="width:${Math.min(100,kmNow/RACE.trackKm*100)}%"></i></div>
     ${plan&&plan.total?`<p style="margin:12px 0 0">Финал: очакван в <b>${fmtT(start+plan.total*ratio*1000)}</b> (${hm(plan.total*ratio)} ч) <span class="mute">· по план ${fmtT(start+plan.total*1000)} (${hm(plan.total)} ч)</span></p>`:''}
-    ${nx?`<p style="margin:8px 0 0">Следващ пункт: <b>${nx.n}</b> (${km1(nx.k)} км) – очакван ${start+nx.p*ratio*1000<Date.now()?'<b>всеки момент</b>':'в <b>'+fmtT(start+nx.p*ratio*1000)+'</b>'} <span class="mute">· по план ${fmtT(start+nx.p*1000)}</span></p>`:'<p><b>Финиширал!</b></p>'}
+    ${nx?`<p style="margin:8px 0 0">Следващ пункт: <b>${nx.n}</b> (${km1(nx.k)} км) – очакван ${start+nx.p*ratio*1000<NOW()?'<b>всеки момент</b>':'в <b>'+fmtT(start+nx.p*ratio*1000)+'</b>'} <span class="mute">· по план ${fmtT(start+nx.p*1000)}</span></p>`:'<p><b>Финиширал!</b></p>'}
     <p class="mute" style="margin:6px 0 0">Обновено в ${fmtT(tNow)}${age>20?' – <span class="late">няма нови данни от '+Math.round(age)+' мин (може да е без покритие)</span>':''}</p>`}
   document.getElementById('now').innerHTML=h;
   document.getElementById('note').textContent=live?'✓ = минат пункт: реален час и колко е напред/назад спрямо плана. За следващите – очакван час по сегашното темпо.':'Очаквани часове по плана при старт в '+fmtT(start)+'.';
@@ -112,5 +120,5 @@ async function load(){
     const eta=start+c.p*ratio*1000;return `<tr class="${c===nx?'next':''}"><td>${c.n}</td><td class="n">${km1(c.k)}</td><td class="n">${pl}</td><td class="n">${fmtT(eta)}<br>${dif((eta-start)/1000-c.p)}</td></tr>`}).join('');
   drawMap(j,cps,kmNow,live);
 }
-load();setInterval(load,10000);
+load();if(!DEMO)setInterval(load,10000);
 </script></body></html>
