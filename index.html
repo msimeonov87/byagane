@@ -699,7 +699,7 @@ function recCharts(){
   <h3 class="ct">Сън</h3>${fig('slp',150)}`;
 }
 // ---------- race day ----------
-async function openRace(n){raceSel=n;raceVals=null;raceEd={drop:null,gear:null,msg:''};raceUndo=null;cur='race';for(const b of document.querySelectorAll('#tabs button'))b.setAttribute('aria-current','false');render();
+async function openRace(n){raceSel=n;raceVals=null;raceEd={drop:null,gear:null,msg:''};raceUndo=null;gpxMsg='';loadRoutes().then(()=>{if(cur==='race'&&raceSel===n&&raceTab==='seg')render()});cur='race';for(const b of document.querySelectorAll('#tabs button'))b.setAttribute('aria-current','false');render();
   try{raceVals=vals(await call(GS,'get_values',{spreadsheetId:SID,range:"'"+n.replace(/'/g,"''")+"'!B1:Z420"},{cache:{staleTime:6e4,gcTime:3e5}}))}catch(e){
     if(/не е намерен|not found|Unable to parse/i.test(String(e&&e.message||''))){
       const r=(season||[]).find(x=>x&&x[1]===n)||[];
@@ -709,6 +709,30 @@ async function openRace(n){raceSel=n;raceVals=null;raceEd={drop:null,gear:null,m
     view.innerHTML=`<div class="state">${esc(errText(e,GS))}</div>`;return}
   if(cur==='race'&&raceSel===n)render();window.scrollTo(0,0)}
 let raceTab='over';
+let raceRoutes=null,gpxMsg='';
+function gHav(a,b){const r=Math.PI/180,dla=(b[0]-a[0])*r,dlo=(b[1]-a[1])*r,h=Math.sin(dla/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dlo/2)**2;return 12742000*Math.asin(Math.sqrt(h))}
+function gSimp(pts,eps){if(pts.length<3)return pts.slice();const k=111320*Math.cos(pts[0][0]*Math.PI/180),P=pts.map(p=>[p[1]*k,p[0]*110540]),keep=new Array(pts.length).fill(false);keep[0]=keep[pts.length-1]=true;const st=[[0,pts.length-1]];
+  while(st.length){const [i,j]=st.pop(),[ax,ay]=P[i],[bx,by]=P[j],dx=bx-ax,dy=by-ay,L=Math.hypot(dx,dy)||1e-9;let m=-1,md=0;for(let q=i+1;q<j;q++){const d=Math.abs(dy*(P[q][0]-ax)-dx*(P[q][1]-ay))/L;if(d>md){md=d;m=q}}if(md>eps&&m>0){keep[m]=true;st.push([i,m],[m,j])}}
+  return pts.filter((_,q)=>keep[q])}
+function gEnc(pts){let out='',pa=0,pb=0;const e=v=>{v=v<0?~(v<<1):(v<<1);let s='';while(v>=32){s+=String.fromCharCode((32|(v&31))+63);v>>=5}return s+String.fromCharCode(v+63)};for(const [la,lo] of pts){const a=Math.round(la*1e5),b=Math.round(lo*1e5);out+=e(a-pa)+e(b-pb);pa=a;pb=b}return out}
+async function uploadRoute(race,file){
+  const txt=await file.text(),re=/<(?:trkpt|rtept)\b([^>]*)>/g,pts=[];let m;
+  while((m=re.exec(txt))){const la=/lat=["']([-\d.]+)["']/.exec(m[1]),lo=/lon=["']([-\d.]+)["']/.exec(m[1]);if(la&&lo)pts.push([+la[1],+lo[1]])}
+  if(pts.length<2)throw new Error('Във файла няма точки от трак (очаквам GPX файл).');
+  let len=0;for(let i=1;i<pts.length;i++)len+=gHav(pts[i-1],pts[i]);
+  const enc=gEnc(gSimp(pts,2)),parts=[];for(let i=0;i<enc.length;i+=45000)parts.push("'"+enc.slice(i,i+45000));
+  if(parts.length>10)throw new Error('Маршрутът е твърде голям.');
+  const col=vals(await call(GS,'get_values',{spreadsheetId:SID,range:'Маршрути!A1:A50'},{cache:false}));
+  let row=col.findIndex(r=>String((r||[])[0]||'')===race)+1;if(row<2)row=Math.max(2,col.length+1);
+  const line=[race,Math.round(len/10)/100].concat(parts);while(line.length<12)line.push('');
+  await call(GS,'update_values',{spreadsheetId:SID,range:`Маршрути!A${row}:L${row}`,values:[line]},{cache:false});
+  raceRoutes=null;return len/1000}
+async function loadRoutes(){try{raceRoutes=vals(await call(GS,'get_values',{spreadsheetId:SID,range:'Маршрути!A1:B50'},{cache:false}))}catch(e){raceRoutes=[]}}
+function liveHtml(race){
+  const r=(raceRoutes||[]).find(x=>String((x||[])[0]||'')===race),url='https://msimeonov87.github.io/byagane/live.html?race='+encodeURIComponent(race);
+  return `<h3 class="ct">Маршрут и на живо</h3><p class="hs">Качи GPX трака на състезанието – на страницата за зрители се вижда като слой с пунктовете, а върху него къде си. Страницата показва и минатите пунктове и кога ще си на следващия. ${raceRoutes==null?'':r?'Маршрут: качен ('+esc(String(r[1]).replace('.',','))+' км).':'Маршрут: не е качен – картата ще показва само следата от часовника.'}</p>
+  <div class="acts"><button data-open="${esc(url)}">📍 Страница на живо</button><button data-copy="${esc(url)}">Копирай връзката</button><button data-gpx="1">🗺 ${r?'Смени':'Качи'} маршрута (GPX)</button></div>${gpxMsg?`<p class="note">${esc(gpxMsg)}</p>`:''}
+  <input type="file" id="gpxf" accept=".gpx,application/gpx+xml,application/xml,text/xml" style="display:none">`}
 let raceEd={drop:null,gear:null,msg:''},raceUndo=null,trOpen=false;
 const trKey=()=>'byagane_trash_'+raceSel;
 function trGet(){try{return JSON.parse(localStorage.getItem(trKey())||'[]')}catch(e){return []}}
@@ -772,7 +796,7 @@ function renderRace(){
   ${warn.length?`<div class="msg err" style="margin-top:10px">⚠️ ${warn.map(esc).join('<br>⚠️ ')}</div>`:'<div class="msg good" style="margin-top:10px">✓ Няма предупреждения</div>'}
   <div class="list">${kv.map(([k,v])=>`<div class="it"><b>${esc(k)}</b><div>${esc(v)}</div></div>`).join('')}</div>
   ${dropRows.length&&type!=='Backyard'?`<h3 class="ct">Кога трябва да си на пунктовете (от старта)</h3><table style="width:100%;font-size:15px;border-collapse:collapse">${dropRows.map(r=>`<tr style="border-top:1px solid var(--line)"><td style="padding:6px 0">${esc(r[0])} · ${esc(r[1])} км${r[12]?`<br><small style="color:var(--mute)">+ ${esc(r[12])}</small>`:''}</td><td class="n"><b>${esc(r[2])}</b></td></tr>`).join('')}</table>`:''}`;
-  else if(raceTab==='seg')body=`${seg.length>1&&type!=='Backyard'?`<h3 class="ct">Темпо по трасето</h3>${fig('pace',170)}`:''}
+  else if(raceTab==='seg')body=`${type!=='Backyard'?liveHtml(raceSel):''}${seg.length>1&&type!=='Backyard'?`<h3 class="ct">Темпо по трасето</h3>${fig('pace',170)}`:''}
   <div class="scroll"><table style="width:100%;font-size:14px;border-collapse:collapse"><thead><tr style="color:var(--mute);text-align:right"><th style="text-align:left">${type==='Backyard'?'Обиколка':'Км'}</th><th>D+</th><th>D−</th><th>Пейс</th><th>До края</th></tr></thead><tbody>${seg.map((r,i)=>{const pc=num(r[4])?pace(durH(r[7])*3600/num(r[4])):'';const up=num(r[2]),dn=num(r[3]);return `<tr style="border-top:1px solid var(--line)"><td style="padding:5px 0">${type==='Backyard'?esc(String(i+1)):esc(String(r[0]).replace(/,00$/,''))+'–'+esc(String(r[1]).replace(/,00$/,''))}</td><td class="n" style="${up>=40?'color:var(--acct);font-weight:600':''}">${esc(r[2])}</td><td class="n" style="${dn>=40?'color:var(--mute);font-weight:600':''}">${esc(r[3])}</td><td class="n">${esc(pc)}</td><td class="n"><b>${esc(r[8])}</b></td></tr>${r[12]?`<tr><td colspan="5" style="padding:6px 8px;background:var(--soft);border-radius:8px;font-weight:600">📦 ${esc(r[12])} от старта</td></tr>`:''}`}).join('')}</tbody></table></div>`;
   else if(raceTab==='gel')body=`<p class="hs">Гел на всеки <b>${esc(lab('Гел на всеки (мин)')||'?')} мин</b> · ${esc(lab('Брой гелове')||'?')} гела · ${esc(lab('Въглехидрати реално (г/ч)')||'?')} г/ч · кофеин ${esc(lab('Кофеин общо (мг)')||'0')} мг</p><div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Време</th><th>Км</th><th>Гел</th><th>Носиш от</th></tr></thead><tbody>${gels.map(r=>`<tr><td>${esc(r[0])}</td><td class="n"><b>${esc(r[1])}</b></td><td class="n">${esc(r[2])}</td><td>${esc(r[3])}${num(r[7])?' · кофеин':''}</td><td>${esc(r[8])}</td></tr>`).join('')}</tbody></table></div>`;
   else if(raceTab==='drop')body=`${drop.length>1?`<p class="hs">„Пристигаш“ е времето от старта, на което трябва да си там по плана.</p><div class="scroll"><table class="stack"><thead><tr><th>Пункт</th><th>Км</th><th>Пристигаш</th><th>Гела</th><th>Резерв</th></tr></thead><tbody>${drop.map(r=>`<tr><td>${esc(r[0])}${r[12]?`<br><small>+ ${esc(r[12])}</small>`:''}</td><td class="n">${esc(r[1])}</td><td class="n"><b>${esc(r[2])}</b></td><td class="n">${esc(r[6])}</td><td class="n">${esc(r[7])}</td></tr>`).join('')}</tbody></table></div>`:''}${dropEdHtml(R)}`;
@@ -1164,6 +1188,9 @@ view.addEventListener('click',async e=>{
   if(b.dataset.fr){fmRange=b.dataset.fr;render();return}
   if(b.dataset.chk){const row=+b.dataset.chk,r=checks[row-1];const nv=String(r[3]||'').trim()?'':'✓';r[3]=nv;render();
     try{await call(GS,'update_values',{spreadsheetId:SID,range:'Проверка!D'+row,values:[[nv]]},{cache:false})}catch(err){r[3]=nv?'':'✓';render();alertMsg(errText(err,GS))}return}
+  if(b.dataset.open){window.open(b.dataset.open,'_blank','noopener');return}
+  if(b.dataset.copy){try{await navigator.clipboard.writeText(b.dataset.copy);gpxMsg='Връзката е копирана.'}catch(e){gpxMsg=b.dataset.copy}render();return}
+  if(b.dataset.gpx){const f=document.getElementById('gpxf');if(f)f.click();return}
   if(b.dataset.deadd){raceEd.drop.push({n:'',km:'',o:''});raceEd.msg='';render();const q=view.querySelectorAll('[data-de$=":km"]');if(q.length)q[q.length-1].focus();return}
   if(b.dataset.dedel){const i=+b.dataset.dedel,it=raceEd.drop.splice(i,1)[0];await saveRaceEd('drop');raceUndo={kind:'drop',it};trSet([{kind:'drop',it},...trGet()]);render();return}
   if(b.dataset.geadd){raceEd.gear.push({t:'',c:1});raceEd.msg='';render();const q=view.querySelectorAll('[data-ge$=":t"]');if(q.length)q[q.length-1].focus();return}
@@ -1198,6 +1225,7 @@ view.addEventListener('click',async e=>{
   }
 });
 view.addEventListener('change',e=>{if(e.target.id==='shsel')loadSheet(e.target.value)});
+view.addEventListener('change',async e=>{if(e.target.id!=='gpxf'||!e.target.files||!e.target.files[0])return;const n=raceSel;gpxMsg='Качвам маршрута…';render();try{const km=await uploadRoute(n,e.target.files[0]);gpxMsg='✓ Маршрутът е качен ('+km.toFixed(1).replace('.',',')+' км). Пунктовете се нанасят по него на страницата на живо.';await loadRoutes()}catch(err){gpxMsg='Не се качи: '+(err&&err.message||err)}if(cur==='race'&&raceSel===n)render()});
 view.addEventListener('input',e=>{const t=e.target,d=t.dataset;if(d.de){const [i,f]=d.de.split(':');if(raceEd.drop&&raceEd.drop[+i])raceEd.drop[+i][f]=t.value}else if(d.ge){const [i,f]=d.ge.split(':');if(raceEd.gear&&raceEd.gear[+i])raceEd.gear[+i][f]=t.value}});
 view.addEventListener('submit',async e=>{
   e.preventDefault();
