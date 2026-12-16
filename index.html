@@ -699,7 +699,7 @@ function recCharts(){
   <h3 class="ct">Сън</h3>${fig('slp',150)}`;
 }
 // ---------- race day ----------
-async function openRace(n){raceSel=n;raceVals=null;raceEd={drop:null,gear:null,msg:''};cur='race';for(const b of document.querySelectorAll('#tabs button'))b.setAttribute('aria-current','false');render();
+async function openRace(n){raceSel=n;raceVals=null;raceEd={drop:null,gear:null,msg:''};raceUndo=null;cur='race';for(const b of document.querySelectorAll('#tabs button'))b.setAttribute('aria-current','false');render();
   try{raceVals=vals(await call(GS,'get_values',{spreadsheetId:SID,range:"'"+n.replace(/'/g,"''")+"'!B1:Z420"},{cache:{staleTime:6e4,gcTime:3e5}}))}catch(e){
     if(/не е намерен|not found|Unable to parse/i.test(String(e&&e.message||''))){
       const r=(season||[]).find(x=>x&&x[1]===n)||[];
@@ -709,20 +709,20 @@ async function openRace(n){raceSel=n;raceVals=null;raceEd={drop:null,gear:null,m
     view.innerHTML=`<div class="state">${esc(errText(e,GS))}</div>`;return}
   if(cur==='race'&&raceSel===n)render();window.scrollTo(0,0)}
 let raceTab='over';
-let raceEd={drop:null,gear:null,msg:''};
+let raceEd={drop:null,gear:null,msg:''},raceUndo=null;
 function raceSlots(R){const iD=R.findIndex(r=>/^DROP BAG/.test(String((r||[])[0]||'')));if(iD<0||String((R[iD+1]||[])[0]||'')!=='Пункт'||String((R[iD+2]||[])[0]||'')!=='Старт')return null;let iO=-1;for(let i=iD+3;i<R.length&&i<iD+80;i++){if(String((R[i]||[])[0]||'')==='Общо'){iO=i;break}}if(iO<0)return null;return {first:iD+4,last:iO,rows:R.slice(iD+3,iO)}}
 function dropEdHtml(R){const s=raceSlots(R);if(!s)return '';
   if(!raceEd.drop)raceEd.drop=s.rows.filter(r=>r&&(String(r[0]||'').trim()||num(r[1]))).map(r=>({n:String(r[0]||''),km:String(r[1]||''),o:String(r[12]||'')}));
   const L=raceEd.drop,max=s.rows.length;
   return `<h3 class="ct">Моите точки</h3><p class="hs">Км от старта, име и какво оставяш там освен гелове. Подреждат се сами по км (до ${max} точки), а гелове и времена се преизчисляват.</p>
   ${L.map((x,i)=>`<div style="background:var(--card);border-radius:12px;padding:10px;margin-bottom:8px;display:grid;grid-template-columns:88px minmax(0,1fr) auto;gap:8px;align-items:end"><label>Км<input inputmode="decimal" data-de="${i}:km" value="${esc(x.km)}" placeholder="напр. 89,6"></label><label>Име<input data-de="${i}:n" value="${esc(x.n)}" placeholder="напр. кола на приятел"></label><button data-dedel="${i}" aria-label="Махни точката">✕</button><label style="grid-column:1/-1">Какво още оставям<input data-de="${i}:o" value="${esc(x.o)}" placeholder="напр. челник, суха тениска, крем"></label></div>`).join('')||'<p class="note">Няма точки. Натисни „+ Добави точка“.</p>'}
-  <div class="acts"><button data-deadd="1" ${L.length>=max?'disabled':''}>+ Добави точка</button><button class="pri" data-desave="1">Запази</button></div>${raceEd.msg?`<p class="note">${esc(raceEd.msg)}</p>`:''}`}
+  <div class="acts"><button data-deadd="1" ${L.length>=max?'disabled':''}>+ Добави точка</button><button class="pri" data-desave="1">Запази</button></div>${raceUndo&&raceUndo.kind==='drop'?`<div class="acts"><button data-raceundo="1">↩ Върни „${esc(raceUndo.it.n||raceUndo.it.km+' км')}“</button></div>`:''}${raceEd.msg?`<p class="note">${esc(raceEd.msg)}</p>`:''}`}
 function gearHtml(R){
   if(!raceEd.gear){const iH=R.findIndex(r=>String((r||[])[23]||'')==='ЗАДЪЛЖИТЕЛНА ЕКИПИРОВКА');raceEd.gear=iH<0?[]:R.slice(iH+1).filter(r=>r&&String(r[23]||'').trim()).map(r=>({t:String(r[23]),c:Math.max(1,parseInt(r[24])||1)}))}
   const L=raceEd.gear,tot=L.reduce((a,x)=>a+x.c,0);
   return `<h3 class="ct">Задължителна екипировка</h3><p class="hs">${L.length?L.length+(L.length===1?' предмет':' предмета')+' · '+tot+' бр. общо':'Добави всичко, което регламентът изисква.'}</p>
   ${L.map((x,i)=>`<div style="display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center;margin-bottom:8px"><input data-ge="${i}:t" value="${esc(x.t)}" placeholder="напр. дъждобран с качулка" aria-label="Предмет"><div style="display:flex;align-items:center;gap:4px"><button data-gecnt="${i}:-1" aria-label="По-малко">−</button><b style="min-width:28px;text-align:center">${x.c}</b><button data-gecnt="${i}:1" aria-label="Повече">+</button></div><button data-gedel="${i}" aria-label="Махни">✕</button></div>`).join('')}
-  <div class="acts"><button data-geadd="1">+ Добави</button><button class="pri" data-gesave="1">Запази</button></div>${raceEd.msg?`<p class="note">${esc(raceEd.msg)}</p>`:''}`}
+  <div class="acts"><button data-geadd="1">+ Добави</button><button class="pri" data-gesave="1">Запази</button></div>${raceUndo&&raceUndo.kind==='gear'?`<div class="acts"><button data-raceundo="1">↩ Върни „${esc(raceUndo.it.t)}“</button></div>`:''}${raceEd.msg?`<p class="note">${esc(raceEd.msg)}</p>`:''}`}
 async function saveRaceEd(kind){const R=raceVals,n=raceSel,q="'"+n.replace(/'/g,"''")+"'!",tx=v=>/^[=+]/.test(v)?"'"+v:v;
   try{
     if(kind==='drop'){const s=raceSlots(R);if(!s)throw new Error('Не намирам таблицата с drop bags в листа.');
@@ -1158,9 +1158,10 @@ view.addEventListener('click',async e=>{
   if(b.dataset.chk){const row=+b.dataset.chk,r=checks[row-1];const nv=String(r[3]||'').trim()?'':'✓';r[3]=nv;render();
     try{await call(GS,'update_values',{spreadsheetId:SID,range:'Проверка!D'+row,values:[[nv]]},{cache:false})}catch(err){r[3]=nv?'':'✓';render();alertMsg(errText(err,GS))}return}
   if(b.dataset.deadd){raceEd.drop.push({n:'',km:'',o:''});raceEd.msg='';render();const q=view.querySelectorAll('[data-de$=":km"]');if(q.length)q[q.length-1].focus();return}
-  if(b.dataset.dedel){raceEd.drop.splice(+b.dataset.dedel,1);await saveRaceEd('drop');return}
+  if(b.dataset.dedel){const i=+b.dataset.dedel,it=raceEd.drop.splice(i,1)[0];await saveRaceEd('drop');raceUndo={kind:'drop',it};render();return}
   if(b.dataset.geadd){raceEd.gear.push({t:'',c:1});raceEd.msg='';render();const q=view.querySelectorAll('[data-ge$=":t"]');if(q.length)q[q.length-1].focus();return}
-  if(b.dataset.gedel){raceEd.gear.splice(+b.dataset.gedel,1);await saveRaceEd('gear');return}
+  if(b.dataset.gedel){const i=+b.dataset.gedel,it=raceEd.gear.splice(i,1)[0];await saveRaceEd('gear');raceUndo={kind:'gear',it};render();return}
+  if(b.dataset.raceundo){const u=raceUndo;raceUndo=null;if(!u)return;if(!raceEd[u.kind])render();raceEd[u.kind].push(u.it);await saveRaceEd(u.kind);return}
   if(b.dataset.gecnt){const [i,d]=b.dataset.gecnt.split(':').map(Number);raceEd.gear[i].c=Math.max(1,raceEd.gear[i].c+d);raceEd.msg='';render();return}
   if(b.dataset.desave||b.dataset.gesave){await saveRaceEd(b.dataset.desave?'drop':'gear');return}
   if(b.dataset.rtab){const k=b.dataset.rtab,n=cur==='race'?raceSel:sheetSel;raceTab=k;raceEd.msg='';if(k==='data'){raceSel=n;openRaceSheet(n)}else if(cur==='race')render();else openRace(n);window.scrollTo(0,0);return}
