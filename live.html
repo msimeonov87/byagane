@@ -99,13 +99,17 @@ async function load(){
     h=`<div class="row"><div><div class="mute">Пробягани</div><div class="big">${km1(kmNow)} км</div><div class="mute">от ${km1(RACE.trackKm)} · ${hm(elapsed)} ч от старта</div></div>
     <div><div class="mute">Спрямо плана</div><div class="big ${d>120?'late':'ok'}">${Math.abs(d)<120?'по план':(d>0?'+':'−')+hm(d)}</div><div class="mute">${Math.abs(d)<120?'':(d>0?'зад плана':'пред плана')}</div></div></div>
     <div class="bar"><i style="width:${Math.min(100,kmNow/RACE.trackKm*100)}%"></i></div>
-    ${nx?`<p style="margin:12px 0 0">Следващ пункт: <b>${nx.n}</b> (${km1(nx.k)} км) – очакван ${start+nx.p*ratio*1000<Date.now()?'<b>всеки момент</b>':'в <b>'+fmtT(start+nx.p*ratio*1000)+'</b>'} <span class="mute">· по план ${fmtT(start+nx.p*1000)}</span></p>`:'<p><b>Финиширал!</b></p>'}
+    ${plan&&plan.total?`<p style="margin:12px 0 0">Финал: очакван в <b>${fmtT(start+plan.total*ratio*1000)}</b> (${hm(plan.total*ratio)} ч) <span class="mute">· по план ${fmtT(start+plan.total*1000)} (${hm(plan.total)} ч)</span></p>`:''}
+    ${nx?`<p style="margin:8px 0 0">Следващ пункт: <b>${nx.n}</b> (${km1(nx.k)} км) – очакван ${start+nx.p*ratio*1000<Date.now()?'<b>всеки момент</b>':'в <b>'+fmtT(start+nx.p*ratio*1000)+'</b>'} <span class="mute">· по план ${fmtT(start+nx.p*1000)}</span></p>`:'<p><b>Финиширал!</b></p>'}
     <p class="mute" style="margin:6px 0 0">Обновено в ${fmtT(tNow)}${age>20?' – <span class="late">няма нови данни от '+Math.round(age)+' мин (може да е без покритие)</span>':''}</p>`}
   document.getElementById('now').innerHTML=h;
-  document.getElementById('note').textContent=live?'✓ = минат пункт (час и разлика спрямо плана). Очакваните часове са по сегашното темпо.':'Очаквани часове по плана при старт в '+fmtT(start)+'.';
-  document.getElementById('tbl').innerHTML='<tr class="mute"><td>Пункт</td><td class="n">Км</td><td class="n">Час</td></tr>'+cps.map(c=>{
-    if(c.pt){const d=(c.pt-start)/1000-c.p;return `<tr class="done"><td>✓ ${c.n}</td><td class="n">${km1(c.k)}</td><td class="n">${fmtT(c.pt)} <span class="${d>120?'late':'ok'}">${Math.abs(d)<120?'':(d>0?'+':'−')+hm(d)}</span></td></tr>`}
-    const eta=start+c.p*(live?ratio:1)*1000;return `<tr class="${c===nx&&live?'next':''}"><td>${c.n}</td><td class="n">${km1(c.k)}</td><td class="n">${fmtT(eta)}</td></tr>`}).join('');
+  document.getElementById('note').textContent=live?'✓ = минат пункт: реален час и колко е напред/назад спрямо плана. За следващите – очакван час по сегашното темпо.':'Очаквани часове по плана при старт в '+fmtT(start)+'.';
+  const dif=d=>Math.abs(d)<60?'<span class="ok">навреме</span>':`<span class="${d>0?'late':'ok'}">${d>0?'+':'−'}${hm(d)} ${d>0?'назад':'напред'}</span>`;
+  document.getElementById('tbl').innerHTML='<tr class="mute"><td>Пункт</td><td class="n">Км</td><td class="n">По план</td>'+(live?'<td class="n">Реално / очаквано</td>':'')+'</tr>'+cps.map(c=>{
+    const pl=fmtT(start+c.p*1000);
+    if(c.pt){const d=(c.pt-start)/1000-c.p;return `<tr class="done"><td>✓ ${c.n}</td><td class="n">${km1(c.k)}</td><td class="n">${pl}</td><td class="n"><b>${fmtT(c.pt)}</b><br>${dif(d)}</td></tr>`}
+    if(!live)return `<tr><td>${c.n}</td><td class="n">${km1(c.k)}</td><td class="n">${pl}</td></tr>`;
+    const eta=start+c.p*ratio*1000;return `<tr class="${c===nx?'next':''}"><td>${c.n}</td><td class="n">${km1(c.k)}</td><td class="n">${pl}</td><td class="n">${fmtT(eta)}<br>${dif((eta-start)/1000-c.p)}</td></tr>`}).join('');
   drawMap(j,cps,kmNow,live);
 }
 load();setInterval(load,10000);
