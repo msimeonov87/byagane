@@ -36,7 +36,7 @@ document.getElementById('title').textContent=RACE.name;document.getElementById('
 const fmtT=ms=>new Intl.DateTimeFormat('bg-BG',{timeZone:RACE.tz,hour:'2-digit',minute:'2-digit'}).format(ms);
 const fmtD=ms=>new Intl.DateTimeFormat('bg-BG',{timeZone:RACE.tz,weekday:'short',hour:'2-digit',minute:'2-digit'}).format(ms);
 const hm=s=>{s=Math.round(Math.abs(s)/60);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
-const km1=k=>k.toFixed(1).replace('.',',');
+const km1=k=>k.toFixed(k<10?2:1).replace('.',',');
 let map,mk,line;
 function planSec(plan,k){ // секунди от старта до км k по плана
   if(TEST)return k*600; if(!plan||!plan.segs||!plan.segs.length)return null;const S=plan.segs;
@@ -71,8 +71,11 @@ async function load(){
     if(c.pt){const d=(c.pt-start)/1000-c.p;return `<tr class="done"><td>✓ ${c.n}</td><td class="n">${km1(c.k)}</td><td class="n">${fmtT(c.pt)} <span class="${d>120?'late':'ok'}">${Math.abs(d)<120?'':(d>0?'+':'−')+hm(d)}</span></td></tr>`}
     const eta=start+c.p*(live?ratio:1)*1000;return `<tr class="${c===nx&&live?'next':''}"><td>${c.n}</td><td class="n">${km1(c.k)}</td><td class="n">${fmtT(eta)}</td></tr>`}).join('');
   if(j.last&&j.last.lat&&window.L){document.getElementById('map').style.display='';const ll=[j.last.lat,j.last.lng];
-    if(!map){map=L.map('map').setView(ll,13);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);mk=L.circleMarker(ll,{radius:9,color:'#c8102e',fillOpacity:.9}).addTo(map)}
-    else{mk.setLatLng(ll);map.panTo(ll)}}
+    const tr=(j.track||[]).concat([ll]);
+    if(!map){map=L.map('map');L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);
+      line=L.polyline(tr,{color:'#c8102e',weight:4,opacity:.8}).addTo(map);mk=L.circleMarker(ll,{radius:9,color:'#fff',weight:3,fillColor:'#c8102e',fillOpacity:1}).addTo(map);
+      tr.length>1?map.fitBounds(line.getBounds(),{padding:[20,20],maxZoom:15}):map.setView(ll,14)}
+    else{line.setLatLngs(tr);mk.setLatLng(ll)}}
   else document.getElementById('map').style.display='none';
 }
 load();setInterval(load,60000);
