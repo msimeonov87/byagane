@@ -51,8 +51,9 @@ const sg=r=>(r<0?'−':r>0?'+':'')+hms(Math.abs(r)); // −1:36:00 = остав�
 const cdp=at=>{const r=(NOW()-at)/1000;return `<span class="cdp ${r>0?'late':'ok'}" data-at="${Math.round(at)}">${sg(r)}</span>`};
 setInterval(()=>{for(const e of document.querySelectorAll('.cdp')){const r=(NOW()-+e.dataset.at)/1000;e.textContent=sg(r);e.className='cdp '+(r>0?'late':'ok')}for(const e of document.querySelectorAll('.cd')){const r=(+e.dataset.at-NOW())/1000;e.textContent=r>0?e.dataset.pre+hms(r):'всеки момент'}for(const e of document.querySelectorAll('.clk'))e.textContent=hms((NOW()-+e.dataset.from)/1000)},1000);
 const pfmt=sk=>{if(!sk||!isFinite(sk)||sk>1800)return '—';sk=Math.round(sk);return Math.floor(sk/60)+':'+String(sk%60).padStart(2,'0')};
+let DEMO_CP=null;
 function curPace(){ // моментен пейс: последните ~2 мин от GPS следата (сек/км)
-  if(TRACK.length<2)return null;const lt=TRACK[TRACK.length-1][2];let d=0,i=TRACK.length-1;
+  if(DEMO)return DEMO_CP;if(TRACK.length<2)return null;const lt=TRACK[TRACK.length-1][2];let d=0,i=TRACK.length-1;
   for(;i>0&&lt-TRACK[i-1][2]<=120;i--)d+=hav(TRACK[i-1],TRACK[i]);
   const dt=lt-TRACK[i][2];return d>40&&dt>=30?dt/(d/1000):null}
 const km1=k=>k.toFixed(k<10?2:1).replace('.',',');
@@ -99,7 +100,7 @@ async function load(){
   if(DEMO&&j.plan){ // показно: как изглежда на км DEMO, ако е 4% по-бавно от плана
     if(j.route&&j.route.enc&&!ROUTE){const pts=polyDec(j.route.enc),cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+hav(pts[i-1],pts[i]));ROUTE={pts,cum,len:cum[cum.length-1]/1000}}
     const sl=1.04,st=0.25,mk=[];for(let k=st;k<=DEMO+1e-9;k+=st)mk.push(Math.round(RACE.start/1000+planSec(j.plan,k)*sl));
-    const tt=RACE.start+planSec(j.plan,DEMO)*sl*1000;FAKE=tt+60e3;
+    const tt=RACE.start+planSec(j.plan,DEMO)*sl*1000;DEMO_CP=(planSec(j.plan,DEMO+0.5)-planSec(j.plan,DEMO-0.5))*sl;FAKE=tt+60e3;
     const p=ROUTE?routeAt(DEMO*ROUTE.len/RACE.trackKm):[46.94,17.89];
     Object.assign(j,{status:1,detail:{km:DEMO},gpsKm:DEMO,marks:mk,step:st,last:{lat:p[0],lng:p[1],t:Math.round(tt/1000)},track:[]});
     document.getElementById('title').textContent=RACE.name+' – показно (км '+DEMO+')'}
