@@ -810,32 +810,42 @@ const tfmt=v=>Math.floor(v/3600)+':'+String(Math.floor(v%3600/60)).padStart(2,'0
 const dtl=iso=>{const d=new Date(iso);if(isNaN(d))return '';const p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes())};
 async function loadLt(){
   try{const r=vals(await call(GS,'get_values',{spreadsheetId:SID,range:"'"+LTS+"'!A2:E80"},{cache:false}));const nm=String((r.find(x=>x&&x[0])||[])[0]||'Тест');const v=r.filter(x=>x&&x[0]===nm),st=v.find(x=>x[1]==='старт');
-    lt={name:nm,old:r.some(x=>x&&x[0])?nm:'',start:st&&st[4]?dtl(st[4]):'',cps:v.filter(x=>x[1]==='пункт').map(x=>({n:String(x[2]||''),km:String(x[3]||''),t:String(x[4]||'')}))}}
-  catch(e){lt={name:'Тест',old:'',start:'',cps:[]};ltMsg=errText(e,GS)}
+    const g=v.find(x=>x[1]==='цел');
+    lt={name:nm,old:r.some(x=>x&&x[0])?nm:'',start:st&&st[4]?dtl(st[4]):'',target:g?String(g[4]||''):'',dist:g?String(g[3]||''):'',cps:v.filter(x=>x[1]==='пункт'&&x[2]!=='Финал').map(x=>({n:String(x[2]||''),km:String(x[3]||'')}))}}
+  catch(e){lt={name:'Тест',old:'',start:'',target:'',dist:'',cps:[]};ltMsg=errText(e,GS)}
   if(raceRoutes==null)await loadRoutes()}
 function ltHtml(){
   if(!lt)return '<h2>🧪 Тест на живо</h2><p class="note">Зареждам…</p>';
   const r=(raceRoutes||[]).find(x=>String((x||[])[0]||'')===String(lt.name).trim()),url='https://msimeonov87.github.io/byagane/live.html?race='+encodeURIComponent(lt.old||String(lt.name).trim());
-  const tot=lt.cps.reduce((a,c)=>Math.max(a,tsec(c.t)||0),0);
-  return `<h2>🧪 Тест на живо</h2><p class="hs">Пробно състезание: качваш GPX трака, слагаш пунктове (км от старта) и за колко време от старта искаш да стигнеш до всеки. Последният пункт е финалът. Страницата на живо показва обратно отброяване и разлика – като на истинското състезание.</p>
+  const D=num(lt.dist)||(r?num(r[1]):0),T=tsec(lt.target);
+  const at=k=>D&&T&&k>0?tfmt(Math.round(T*Math.min(k,D)/D)):'—';
+  return `<h2>🧪 Тест на живо</h2><p class="hs">Пробно състезание: качваш GPX трака, задаваш целево време и къде са пунктовете. Времето до всеки пункт се смята само – по разстоянието (равномерно темпо). Страницата на живо отброява на обратно до всеки пункт и показва разликата – като на истинското състезание.</p>
   <div class="row2"><label>Име<input data-lt="name" value="${esc(lt.name)}" placeholder="Тест"></label><label>Старт (празно = когато пуснеш часовника)<input data-lt="start" type="datetime-local" value="${esc(lt.start)}"></label></div>
   <div class="acts"><button data-ltgpx="1">🗺 ${r?'Смени':'Качи'} трака (GPX)</button>${r?`<span class="note" style="align-self:center">Трак: ${esc(String(r[1]).replace('.',','))} км</span>`:''}</div>
-  <h3 class="ct">Пунктове${tot?' · цел '+tfmt(tot):''}</h3>
-  ${lt.cps.map((c,i)=>`<div style="display:grid;grid-template-columns:minmax(0,1fr) 76px 104px auto;gap:6px;align-items:end;margin-bottom:6px"><label>Име<input data-lt="${i}:n" value="${esc(c.n)}" placeholder="напр. Чешмата"></label><label>Км<input data-lt="${i}:km" inputmode="decimal" value="${esc(c.km)}" placeholder="5,2"></label><label>Да стигна за<input data-lt="${i}:t" value="${esc(c.t)}" placeholder="0:35:00"></label><button data-ltdel="${i}" aria-label="Махни пункта">✕</button></div>`).join('')||'<p class="note">Няма пунктове. Натисни „+ Пункт“.</p>'}
+  <div class="row2" style="margin-top:8px"><label>Целево време до финала<input data-lt="target" value="${esc(lt.target)}" placeholder="напр. 2:30:00"></label><label>Дистанция до финала (км)<input data-lt="dist" inputmode="decimal" value="${esc(lt.dist)}" placeholder="${r?esc(String(r[1]).replace('.',',')):'напр. 21,1'}"></label></div>
+  ${D&&T?`<p class="hs">Темпо ${pace(T/D)}/км</p>`:''}
+  <h3 class="ct">Пунктове</h3>
+  ${lt.cps.map((c,i)=>`<div style="display:grid;grid-template-columns:minmax(0,1fr) 76px 92px auto;gap:6px;align-items:end;margin-bottom:6px"><label>Име<input data-lt="${i}:n" value="${esc(c.n)}" placeholder="напр. Чешмата"></label><label>Км<input data-lt="${i}:km" inputmode="decimal" value="${esc(c.km)}" placeholder="5,2"></label><label>Да стигна за<b data-ltt="${i}" style="display:block;padding:10px 0;color:var(--ink)">${at(num(c.km))}</b></label><button data-ltdel="${i}" aria-label="Махни пункта">✕</button></div>`).join('')||'<p class="note">Няма пунктове. Натисни „+ Пункт“.</p>'}
+  ${D&&T?`<p class="hs">Финал · ${esc(String(D).replace('.',','))} км · <b style="color:var(--ink)">${tfmt(T)}</b></p>`:''}
   <div class="acts"><button data-ltadd="1">+ Пункт</button><button class="pri" data-ltsave="1">Запази</button>${lt.old?`<button data-open="${esc(url)}">📍 Страница на живо</button><button data-ltcopy="${esc(url)}">Копирай връзката</button>`:''}</div>
   ${ltMsg?`<p class="note">${esc(ltMsg)}</p>`:''}<input type="file" id="ltgpxf" accept=".gpx,application/gpx+xml,application/xml,text/xml" style="display:none">`}
 async function saveLt(){
   const nm=String(lt.name||'').trim().replace(/^[=+]/,'')||'Тест';
-  const L=lt.cps.filter(c=>String(c.n).trim()||String(c.km).trim()||String(c.t).trim()).map(c=>({n:String(c.n).trim().replace(/^[=+]/,''),k:num(c.km),s:tsec(c.t)}));
-  const bad=L.find(c=>!(c.k>0)||!(c.s>0));if(bad){ltMsg='Попълни км и време (напр. 0:35:00) за „'+(bad.n||'пункт без име')+'“.';render();return}
-  L.sort((a,b)=>a.k-b.k);for(let i=1;i<L.length;i++)if(L[i].s<=L[i-1].s){ltMsg='Времената трябва да растат с километрите – провери „'+(L[i].n||String(L[i].k).replace('.',',')+' км')+'“.';render();return}
+  const r=(raceRoutes||[]).find(x=>String((x||[])[0]||'')===nm),D=num(lt.dist)||(r?num(r[1]):0),T=tsec(lt.target);
+  if(!(T>0)){ltMsg='Задай целево време, напр. 2:30:00.';render();return}
+  if(!(D>0)){ltMsg='Задай дистанцията до финала или качи трака.';render();return}
+  const L=lt.cps.filter(c=>String(c.n).trim()||String(c.km).trim()).map(c=>({n:String(c.n).trim().replace(/^[=+]/,''),k:num(c.km)}));
+  const bad=L.find(c=>!(c.k>0)||c.k>=D);if(bad){ltMsg='Км на „'+(bad.n||'пункт без име')+'“ трябва да е между 0 и '+String(D).replace('.',',')+'.';render();return}
+  L.sort((a,b)=>a.k-b.k);L.forEach(c=>c.s=Math.round(T*c.k/D));L.push({n:'Финал',k:D,s:T});
   ltMsg='Записвам…';render();
-  try{const rows=[[nm,'старт','','',lt.start?"'"+new Date(lt.start).toISOString():'']].concat(L.map(c=>[nm,'пункт',c.n||('Пункт '+String(c.k).replace('.',',')),c.k,"'"+tfmt(c.s)]));while(rows.length<79)rows.push(['','','','','']);
+  try{const rows=[[nm,'старт','','',lt.start?"'"+new Date(lt.start).toISOString():''],[nm,'цел','',D,"'"+tfmt(T)]].concat(L.map(c=>[nm,'пункт',c.n||('Пункт '+String(c.k).replace('.',',')),c.k,"'"+tfmt(c.s)]));while(rows.length<79)rows.push(['','','','','']);
     await call(GS,'update_values',{spreadsheetId:SID,range:"'"+LTS+"'!A2:E80",values:rows},{cache:false});
     if(lt.old&&lt.old!==nm){const col=vals(await call(GS,'get_values',{spreadsheetId:SID,range:'Маршрути!A1:A50'},{cache:false}));const i=col.findIndex(x=>String((x||[])[0]||'')===lt.old);
       if(i>=1&&!col.some(x=>String((x||[])[0]||'')===nm))await call(GS,'update_values',{spreadsheetId:SID,range:'Маршрути!A'+(i+1),values:[[nm]]},{cache:false});raceRoutes=null}
     lt=null;await loadLt();ltMsg='✓ Запазено. Страницата на живо вече показва пунктовете и времената.';render()}
   catch(e){ltMsg='Не се записа: '+errText(e,GS);render()}}
+function ltRefresh(){const r=(raceRoutes||[]).find(x=>String((x||[])[0]||'')===String(lt.name).trim()),D=num(lt.dist)||(r?num(r[1]):0),T=tsec(lt.target);
+  for(const e of view.querySelectorAll('[data-ltt]')){const c=lt.cps[+e.dataset.ltt],k=c?num(c.km):0;e.textContent=D&&T&&k>0?tfmt(Math.round(T*Math.min(k,D)/D)):'—'}}
 // ---------- day-card touches ----------
 const typeColor=d=>/^Почивка/.test(d)?'transparent':/^(Бърза|Тест|Състезание)/.test(d)?'#d62d20':/^Баири/.test(d)?'#c77700':/^Равно темпо/.test(d)?'#e8875c':/^(Дълго|Backyard)/.test(d)?'#2f6db5':/^Средно дълго/.test(d)?'#4f86c6':'#8a8f98';
 function doneBadge(x){
@@ -1269,7 +1279,7 @@ view.addEventListener('click',async e=>{
 view.addEventListener('change',e=>{if(e.target.id==='shsel')loadSheet(e.target.value)});
 view.addEventListener('change',async e=>{if(e.target.id!=='gpxf'||!e.target.files||!e.target.files[0])return;const n=raceSel;gpxMsg='Качвам маршрута…';render();try{const km=await uploadRoute(n,e.target.files[0]);gpxMsg='✓ Маршрутът е качен ('+km.toFixed(1).replace('.',',')+' км). Пунктовете се нанасят по него на страницата на живо.';await loadRoutes()}catch(err){gpxMsg='Не се качи: '+(err&&err.message||err)}if(cur==='race'&&raceSel===n)render()});
 view.addEventListener('change',async e=>{if(e.target.id!=='ltgpxf'||!e.target.files||!e.target.files[0])return;const n=String(lt.name||'').trim()||'Тест';ltMsg='Качвам трака…';render();try{const km=await uploadRoute(n,e.target.files[0]);ltMsg='✓ Тракът е качен ('+km.toFixed(1).replace('.',',')+' км). Сложи пунктовете с км по него и натисни „Запази“.';raceRoutes=null;await loadRoutes()}catch(err){ltMsg='Не се качи: '+(err&&err.message||err)}render()});
-view.addEventListener('input',e=>{const t=e.target,d=t.dataset;if(d.lt&&lt){if(d.lt==='name')lt.name=t.value;else if(d.lt==='start')lt.start=t.value;else{const [i,f]=d.lt.split(':');if(lt.cps[+i])lt.cps[+i][f]=t.value}return}if(d.de){const [i,f]=d.de.split(':');if(raceEd.drop&&raceEd.drop[+i])raceEd.drop[+i][f]=t.value}else if(d.ge){const [i,f]=d.ge.split(':');if(raceEd.gear&&raceEd.gear[+i])raceEd.gear[+i][f]=t.value}});
+view.addEventListener('input',e=>{const t=e.target,d=t.dataset;if(d.lt&&lt){if(!d.lt.includes(':'))lt[d.lt]=t.value;else{const [i,f]=d.lt.split(':');if(lt.cps[+i])lt.cps[+i][f]=t.value}ltRefresh();return}if(d.de){const [i,f]=d.de.split(':');if(raceEd.drop&&raceEd.drop[+i])raceEd.drop[+i][f]=t.value}else if(d.ge){const [i,f]=d.ge.split(':');if(raceEd.gear&&raceEd.gear[+i])raceEd.gear[+i][f]=t.value}});
 view.addEventListener('submit',async e=>{
   e.preventDefault();
   if(e.target.id==='chkadd'){
