@@ -69,7 +69,7 @@ function drawMap(j,cps,kmNow,live){
     const tr=TRACK.map(p=>[p[0],p[1]]).concat(ll?[ll]:[]);
     if(!line)line=L.polyline(tr,{color:'#c8102e',weight:5,opacity:.85,lineCap:'round',lineJoin:'round',smoothFactor:0}).addTo(map);else line.setLatLngs(tr)}
   if(ll){if(!mk)mk=L.circleMarker(ll,{radius:9,color:'#fff',weight:3,fillColor:'#c8102e',fillOpacity:1}).addTo(map);else mk.setLatLng(ll)}
-  if(first){if(ll&&live)map.setView(ll,14);else if(routeLine)map.fitBounds(routeLine.getBounds(),{padding:[16,16]});else if(line)map.fitBounds(line.getBounds(),{padding:[20,20],maxZoom:15});else if(ll)map.setView(ll,14)}
+  if(first){if(ll&&live)map.setView(ll,TEST?15:11);else if(routeLine)map.fitBounds(routeLine.getBounds(),{padding:[16,16]});else if(line)map.fitBounds(line.getBounds(),{padding:[20,20],maxZoom:15});else if(ll)map.setView(ll,14)}
 }
 function passAt(j,g){ // час (ms), когато е минат км g по GPS – от точните отметки на скрипта
   const st=j.step||0.25,M=j.marks||[];if(g>(j.gpsKm||0))return null;
