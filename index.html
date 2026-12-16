@@ -1019,7 +1019,7 @@ function renderPlan(){
   const e6=new Date(weekStart);e6.setDate(e6.getDate()+6);
   view.innerHTML=`<div class="weekbar"><button id="prev" aria-label="Предишна седмица">‹</button><div class="t">${esc(dm(weekStart))} – ${esc(dm(e6))}${ph0?' · '+esc(ph0):''}</div><button id="next" aria-label="Следваща седмица">›</button></div>
   <div class="tot"><div><span>План</span><b>${pk.toFixed(1)} км</b><span>${Math.round(ph)} м D+</span></div><div><span>Реално</span><b>${rk.toFixed(1)} км</b><span>${Math.round(rh)} м D+</span></div><div><span>Изпълнение</span><b>${pct}%</b><div class="meter"><i style="width:${pct}%"></i></div></div></div>
-  <div class="acts" style="margin:0 0 4px"><button id="todayb">Днес</button><button id="reload">Обнови</button>${days.some(x=>x.date>=today)?'<button id="syncwk">Синхронизирай седмицата с COROS</button>':''}</div>
+  <div class="acts" style="margin:0 0 4px"><button id="todayb">Днес</button><button id="reload">Обнови</button>${window.__GAS__?'<button id="pullrun">⟳ Изтегли бягането</button>':''}${days.some(x=>x.date>=today)?'<button id="syncwk">Синхронизирай седмицата с COROS</button>':''}</div>
   ${reportHtml()}
   ${wkMsg?`<div class="msg">${esc(wkMsg)}</div>`:''}
   ${anErr?`<div class="msg err">${esc(anErr)}</div>`:''}
@@ -1214,6 +1214,10 @@ view.addEventListener('click',async e=>{
     catch(err){recMsg='✗ '+(err&&err.code==='nodata'?'COROS още няма данни за съня от тази нощ – синхронизирай часовника и опитай пак.':errText(err,err&&err.server==='Google Sheets'?GS:CO))}
     render()}
   else if(b.id==='syncwk'){b.disabled=true;b.textContent='Синхронизирам…';wkMsg='';try{await syncWeek()}catch(err){wkMsg=errText(err,CO)}render()}
+  else if(b.id==='pullrun'){b.disabled=true;b.textContent='Тегля от Strava…';
+    try{const r=await call('App','syncNow',{});wkMsg=(r&&r.added>0?'Изтеглени нови активности: '+r.added+'.':'Няма нови активности в Strava.')+(r&&r.races&&r.races!=='ok'?' Състезанията не се обновиха: '+r.races:'');}
+    catch(e){wkMsg='Не успях да изтегля: '+(e&&e.message||e);}
+    season=null;recov=null;sheetList=null;coros={};strava={};weeks=null;fcast=null;hist=null;checks=null;start(true)}
   else if(b.id==='reload'||b.id==='retry'){season=null;recov=null;sheetList=null;coros={};strava={};weeks=null;fcast=null;hist=null;checks=null;start(true)}
   else if(b.dataset.ed){editing=+b.dataset.ed;render();document.getElementById('d'+editing)?.scrollIntoView({block:'start'})}
   else if(b.dataset.cancel){editing=null;render()}
