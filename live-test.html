@@ -37,4 +37,5 @@ document.getElementById('go').onclick=async()=>{
   }
   if(!cands.length)log('Още няма файлове с точки – активността вероятно не е тръгнала (статус '+t.status+').');
 };
+{const q=new URLSearchParams(location.search).get('u');if(q){document.getElementById('u').value=q;document.getElementById('go').click()}}
 </script></body></html>
