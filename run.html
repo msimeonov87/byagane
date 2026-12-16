@@ -1,6 +1,11 @@
 <!DOCTYPE html>
-<html lang="bg"><!-- run.html е копие на live.html: при промяна копирай live.html → run.html (сменя се само <title>) --><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="bg"><!-- run.html се прави от live.html с make_run.py --><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Мишо на живо</title>
+<meta property="og:title" content="Мишо на живо">
+<meta property="og:description" content="Къде е Мишо сега – проследяване на живо от часовника.">
+<meta property="og:image" content="https://msimeonov87.github.io/byagane/og-live.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:type" content="website"><meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 :root{--ink:#1d1d1b;--mute:#6b6b66;--line:#e6e4de;--soft:#f6f5f1;--red:#c8102e;--ok:#1a7f37;--warn:#b45309}
@@ -13,6 +18,8 @@ h1{font-size:22px;margin:0}h2{font-size:17px;margin:22px 0 8px}.mute{color:var(-
 table{width:100%;border-collapse:collapse;font-size:15px}td{padding:7px 4px;border-top:1px solid var(--line);vertical-align:top}td.n{text-align:right;white-space:nowrap}
 tr.done td{color:var(--mute)}tr.next td{background:#fff4e5;font-weight:600}
 .ok{color:var(--ok)}.late{color:var(--warn)}.btn{display:inline-block;padding:10px 14px;border-radius:10px;border:1px solid var(--line);text-decoration:none;color:var(--ink);background:#fff;margin:4px 6px 0 0}
+.ex{margin:8px 0 0;font-size:15px}.still{background:#fff4c2;border-radius:10px;padding:6px 10px;margin:10px 0 0;font-weight:600}
+#prof{margin:4px 0 12px}#prof svg{width:100%;height:auto;display:block}
 .bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:#ffd60a;box-shadow:inset 0 0 0 1px rgba(58,48,0,.35)}
 .mob{display:none;font-size:12px;color:var(--mute);font-weight:400}
 @media(max-width:600px){main{padding:10px}h1{font-size:18px}.card{padding:10px;margin:8px 0}.row{gap:6px;flex-wrap:nowrap}.row>div{min-width:0}.big{font-size:21px}.card .mute{font-size:12px}.card p{font-size:14px}#map{height:max(72vh,420px);margin:8px 0 8px calc(50% - 50vw + 4px);width:calc(100vw - 8px)}table{font-size:14px}td{padding:6px 3px}.dsk{display:none}.mob{display:block}}
@@ -21,6 +28,7 @@ tr.done td{color:var(--mute)}tr.next td{background:#fff4e5;font-weight:600}
 <p class="mute" id="sub">Мишо · 206,6 км около Балатон</p>
 <div class="card" id="now"><span class="mute">Зареждам…</span></div>
 <div id="map"></div>
+<div id="prof"></div>
 <a class="btn" id="coros" target="_blank" rel="noopener">Картата на COROS ↗</a>
 <div id="setbox"></div>
 <h2 id="cph">Пунктове</h2>
@@ -52,6 +60,39 @@ const cdp=at=>{const r=(NOW()-at)/1000;return `<span class="cdp ${r>0?'late':'ok
 setInterval(()=>{for(const e of document.querySelectorAll('.cdp')){const r=(NOW()-+e.dataset.at)/1000;e.textContent=sg(r);e.className='cdp '+(r>0?'late':'ok')}for(const e of document.querySelectorAll('.cd')){const r=(+e.dataset.at-NOW())/1000;e.textContent=r>0?e.dataset.pre+hms(r):'всеки момент'}for(const e of document.querySelectorAll('.clk'))e.textContent=hms((NOW()-+e.dataset.from)/1000)},1000);
 const pfmt=sk=>{if(!sk||!isFinite(sk)||sk>1800)return '—';sk=Math.round(sk);return Math.floor(sk/60)+':'+String(sk%60).padStart(2,'0')};
 let DEMO_CP=null;
+// ── стои ли на място: колко време последните точки са в радиус 40 м ──
+function stillFor(){if(TRACK.length<2)return 0;const L=TRACK[TRACK.length-1];let i=TRACK.length-1;while(i>0&&hav(TRACK[i-1],L)<40)i--;return L[2]-TRACK[i][2]}
+function stillHtml(cps,kmOff){const s=DEMO?0:stillFor();if(s<180)return '';const c=(cps||[]).find(c=>Math.abs(c.k-kmOff)<0.8);
+  return `<div class="still">⏸ Стои на място от ${Math.round(s/60)} мин${c?' – на пункт '+c.n:''}</div>`}
+// ── времето на място (Open-Meteo) ──
+let WX={at:0,ll:null,h:''};
+const WXC={0:'ясно',1:'предимно ясно',2:'разкъсана облачност',3:'облачно',45:'мъгла',48:'мъгла',51:'ръми',53:'ръми',55:'ръми',56:'леден дъжд',57:'леден дъжд',61:'слаб дъжд',63:'дъжд',65:'силен дъжд',66:'леден дъжд',67:'леден дъжд',71:'слаб сняг',73:'сняг',75:'силен сняг',77:'сняг',80:'превалявания',81:'превалявания',82:'силни превалявания',85:'снеговалеж',86:'снеговалеж',95:'гръмотевици',96:'гръмотевици',99:'гръмотевици'};
+async function weather(ll){if(!ll)return;if(Date.now()-WX.at<600e3&&WX.ll&&hav(WX.ll,ll)<3000)return;WX.at=Date.now();WX.ll=ll;
+  try{const c=(await (await fetch('https://api.open-meteo.com/v1/forecast?latitude='+ll[0].toFixed(3)+'&longitude='+ll[1].toFixed(3)+'&current=temperature_2m,apparent_temperature,wind_speed_10m,weather_code&wind_speed_unit=kmh&timezone=auto')).json()).current;
+    WX.h=`🌡 <b>${Math.round(c.temperature_2m)}°C</b> (усеща се ${Math.round(c.apparent_temperature)}°C) · вятър ${Math.round(c.wind_speed_10m)} км/ч · ${WXC[c.weather_code]||''}`;
+    const e=document.getElementById('wx');if(e)e.innerHTML=WX.h}catch(e){WX.at=0}}
+// ── профил на трасето: височини по маршрута (Open-Meteo), жълто = изминато ──
+let ELEV=null,elevBusy=false;
+async function loadElev(){if(ELEV||elevBusy||!ROUTE)return;elevBusy=true;const key='elev_'+RACE.sheet+'_'+Math.round(ROUTE.len*10);
+  try{const c=JSON.parse(localStorage.getItem(key)||'null');if(c){ELEV=c;return}}catch(e){}
+  const N=200,pts=[];for(let i=0;i<=N;i++)pts.push(routeAt(ROUTE.len*i/N));
+  try{const out=[];for(let i=0;i<pts.length;i+=100){const ch=pts.slice(i,i+100);const r=await (await fetch('https://api.open-meteo.com/v1/elevation?latitude='+ch.map(p=>p[0].toFixed(5)).join(',')+'&longitude='+ch.map(p=>p[1].toFixed(5)).join(','))).json();out.push(...r.elevation)}
+    ELEV=out.map((e,i)=>[RACE.officialKm*i/N,e]);try{localStorage.setItem(key,JSON.stringify(ELEV))}catch(e){}}catch(e){}finally{elevBusy=false}}
+function drawProfile(kmOff,cps){const el=document.getElementById('prof');if(!el)return;if(!ROUTE||RUN||TEST){el.innerHTML='';return}
+  if(!ELEV){el.innerHTML='';loadElev().then(()=>{if(ELEV)drawProfile(kmOff,cps)});return}
+  const W=1000,H=190,pl=40,pr=8,pt=12,pb=24,K=RACE.officialKm,es=ELEV.map(e=>e[1]),mn=Math.floor(Math.min(...es)/20)*20,mx=Math.ceil(Math.max(...es)/20)*20+20;
+  const X=k=>pl+(W-pl-pr)*k/K,Y=e=>pt+(H-pt-pb)*(1-(e-mn)/(mx-mn));
+  const line=ELEV.map((e,i)=>(i?'L':'M')+X(e[0]).toFixed(1)+','+Y(e[1]).toFixed(1)).join(''),area=line+`L${X(K)},${H-pb}L${X(0)},${H-pb}Z`;
+  let up=0;for(let i=1;i<es.length;i++)if(es[i]>es[i-1])up+=es[i]-es[i-1];
+  const kx=Math.max(0,Math.min(K,kmOff||0)),eAt=(()=>{const i=Math.min(ELEV.length-1,Math.round(kx/K*(ELEV.length-1)));return ELEV[i][1]})();
+  let g=`<defs><clipPath id="pc"><rect x="0" y="0" width="${X(kx)}" height="${H}"/></clipPath></defs>`;
+  for(const v of [mn,Math.round((mn+mx)/2),mx]){g+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e6e4de"/><text x="${pl-5}" y="${Y(v)+4}" text-anchor="end" font-size="12" fill="#6b6b66">${v}</text>`}
+  g+=`<path d="${area}" fill="#e6e4de"/><path d="${line}" fill="none" stroke="#9a9a94" stroke-width="2"/>`;
+  g+=`<g clip-path="url(#pc)"><path d="${area}" fill="#ffd60a" opacity=".55"/><path d="${line}" fill="none" stroke="#3a3000" stroke-width="2.5"/></g>`;
+  for(const c of cps||[])g+=`<line x1="${X(c.k)}" x2="${X(c.k)}" y1="${H-pb}" y2="${H-pb+5}" stroke="${c.pt?'#1a7f37':'#1d1d1b'}" stroke-width="2"><title>${c.n} · ${km1(c.k)} км</title></line>`;
+  for(let k=0;k<=K;k+=K>100?25:10)g+=`<text x="${X(k)}" y="${H-4}" text-anchor="middle" font-size="12" fill="#6b6b66">${k}</text>`;
+  if(kmOff>0)g+=`<circle cx="${X(kx)}" cy="${Y(eAt)}" r="7" fill="#ffd60a" stroke="#1d1d1b" stroke-width="2.5"/>`;
+  el.innerHTML=`<h2 style="margin:8px 0 4px">Профил на трасето</h2><p class="mute" style="margin:0 0 4px">${kmOff>0?'Сега на около '+Math.round(eAt)+' м надм. височина · ':''}изкачване общо ≈ ${Math.round(up/10)*10} м</p><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Профил на трасето">${g}</svg>`}
 function curPace(){ // моментен пейс: последните ~2 мин от GPS следата (сек/км)
   if(DEMO)return DEMO_CP;if(TRACK.length<2)return null;const lt=TRACK[TRACK.length-1][2];let d=0,i=TRACK.length-1;
   for(;i>0&&lt-TRACK[i-1][2]<=120;i--)d+=hav(TRACK[i-1],TRACK[i]);
@@ -128,8 +169,9 @@ async function load(){
     else h=`<div class="row"><div><div class="mute">Пробягани</div><div class="big">${km1(km)} км</div></div>
       <div><div class="mute">${live?'Време от старта':'Време'}</div><div class="big ${live&&st?'clk':''}" ${live&&st?`data-from="${st}"`:''}>${live&&st?hms((NOW()-st)/1000):hms(sec)}</div></div>
       <div><div class="mute">Среден пейс</div><div class="big">${pace}</div><div class="mute">мин/км${live?' · сега '+pfmt(curPace()):''}</div></div></div>
+      ${live?stillHtml([],0):''}${live?`<p class="ex" id="wx">${WX.h}</p>`:''}
       <p class="mute" style="margin:8px 0 0">${live?'На живо · обновено в '+fmtT(tNow)+(age>20?' – <span class="late">няма нови данни от '+Math.round(age)+' мин (може да е без покритие)</span>':''):'Бягането приключи'+(st?' · старт '+fmtD(st):'')}</p>`;
-    document.getElementById('now').innerHTML=h;drawMap(j,[],kmNow,live);return}
+    document.getElementById('now').innerHTML=h;drawMap(j,[],kmNow,live);if(live&&j.last&&j.last.lat)weather([j.last.lat,j.last.lng]);return}
   const elapsed=(tNow-start)/1000, pNow=planSec(plan,kmNow), ratio=live&&pNow>600?elapsed/pNow:1;
   const cps=RACE.cps.map(([n,k])=>{const tk=k*scale,p=planSec(plan,tk);const pt=live&&kmNow>=tk?passAt(j,tk/f):null;return{n,k,tk,p,pt}});
   const nx=cps.find(c=>!c.pt), lastCp=[...cps].reverse().find(c=>c.pt);
@@ -141,9 +183,11 @@ async function load(){
     h=`<div class="row"><div><div class="mute">Пробягани</div><div class="big">${km1(kmNow)} км</div><div class="mute">от ${km1(RACE.trackKm)} </div></div><div><div class="mute">Време от старта</div><div class="big clk" data-from="${start}">${hms((NOW()-start)/1000)}</div><div class="mute">по план финал за ${plan&&plan.total?hm(plan.total):'—'}</div></div>
     <div><div class="mute">Спрямо плана</div><div class="big ${d>0?'late':'ok'}">${sg(d)}</div><div class="mute">${d>0?'зад плана':'пред плана'} (на последния пункт: ${lastCp?sg((lastCp.pt-start)/1000-lastCp.p):'—'})</div></div></div>
     <div class="bar"><i style="width:${Math.min(100,kmNow/RACE.trackKm*100)}%"></i></div>
+    ${stillHtml(cps,kmNow/scale)}
     <p style="margin:10px 0 0">Среден пейс <b>${kmNow>0.1?pfmt(elapsed/kmNow):'—'}</b> мин/км · сега <b>${pfmt(curPace())}</b> мин/км</p>
     ${plan&&plan.total?`<p style="margin:12px 0 0">Финал по план за <b>${hms(plan.total)}</b>: <b class="big" style="font-size:22px">${cdp(start+plan.total*1000)}</b> <span class="mute">· по сегашното темпо ще е за ${hm(plan.total*ratio)}</span></p>`:''}
     ${nx?`<p style="margin:8px 0 0">Следващ пункт: <b>${nx.n}</b> (${km1(nx.k)} км) – по план за ${hms(nx.p)}: <b class="big" style="font-size:22px">${cdp(start+nx.p*1000)}</b></p>`:'<p><b>Финиширал!</b></p>'}
+    <p class="ex" id="wx">${WX.h}</p>
     <p class="mute" style="margin:6px 0 0">Обновено в ${fmtT(tNow)}${age>20?' – <span class="late">няма нови данни от '+Math.round(age)+' мин (може да е без покритие)</span>':''}</p>`}
   document.getElementById('now').innerHTML=h;
   document.getElementById('note').textContent='„По план“ е времето от старта, за което Мишо трябва да стигне до пункта. „Остават“ отброява на обратно колко време има дотам по плана (например −1:36:00 → 0:00:00). Ако времето изтече, преди да е минал, става + и показва колко закъснява. Щом мине през пункта, се вижда за колко време от старта е стигнал и разликата спрямо плана: − значи, че е по-бърз, + значи, че е по-бавен.';
@@ -152,7 +196,7 @@ async function load(){
     const pl=hms(c.p), sub=`<span class="mob">${km1(c.k)} км · по план ${pl}</span>`;
     if(c.pt){const d=(c.pt-start)/1000-c.p;return `<tr class="done"><td>✓ ${c.n}${sub}</td><td class="n dsk">${km1(c.k)}</td><td class="n dsk">${pl}</td><td class="n"><b>${hms((c.pt-start)/1000)}</b></td><td class="n"><b class="${dcl(d)}">${sg(d)}</b></td></tr>`}
     return `<tr class="${live&&c===nx?'next':''}"><td>${c.n}${sub}</td><td class="n dsk">${km1(c.k)}</td><td class="n dsk">${pl}</td><td class="n">${started||live?cdp(start+c.p*1000):''}</td><td class="n"></td></tr>`}).join('');
-  drawMap(j,cps,kmNow,live);
+  drawMap(j,cps,kmNow,live);drawProfile(live?kmNow/scale:0,cps);if(live&&j.last&&j.last.lat)weather([j.last.lat,j.last.lng]);
 }
 load();if(!DEMO)setInterval(load,10000);
 </script></body></html>
