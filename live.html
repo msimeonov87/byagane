@@ -9,7 +9,7 @@ main{max-width:720px;margin:0 auto;padding:16px}
 h1{font-size:22px;margin:0}h2{font-size:17px;margin:22px 0 8px}.mute{color:var(--mute);font-size:14px}
 .card{background:var(--soft);border-radius:14px;padding:14px;margin:12px 0}
 .big{font-size:28px;font-weight:600;line-height:1.2}.row{display:flex;gap:10px;flex-wrap:wrap}.row>div{flex:1;min-width:140px}
-#map{height:260px;border-radius:14px;margin:12px 0;background:var(--soft)}
+#map{height:max(62vh,420px);border-radius:14px;margin:12px 0;background:var(--soft)}
 table{width:100%;border-collapse:collapse;font-size:15px}td{padding:7px 4px;border-top:1px solid var(--line);vertical-align:top}td.n{text-align:right;white-space:nowrap}
 tr.done td{color:var(--mute)}tr.next td{background:#fff4e5;font-weight:600}
 .ok{color:var(--ok)}.late{color:var(--warn)}.btn{display:inline-block;padding:10px 14px;border-radius:10px;border:1px solid var(--line);text-decoration:none;color:var(--ink);background:#fff;margin:4px 6px 0 0}
@@ -23,7 +23,7 @@ tr.done td{color:var(--mute)}tr.next td{background:#fff4e5;font-weight:600}
 <h2>Пунктове</h2>
 <p class="mute" id="note"></p>
 <table id="tbl"></table>
-<p class="mute" style="margin-top:18px">Местоположението идва от часовника през телефона и COROS и се обновява на около 10–20 секунди (ако телефонът има покритие). Часовете са по унгарско време.</p>
+<p class="mute" style="margin-top:18px">Местоположението идва от часовника през телефона и COROS и се обновява на около 10–20 секунди (ако телефонът има покритие). Времената в таблицата са от старта; обратното отброяване тече на живо.</p>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
@@ -38,6 +38,9 @@ document.getElementById('title').textContent=RACE.name;document.getElementById('
 const fmtT=ms=>new Intl.DateTimeFormat('bg-BG',{timeZone:RACE.tz,hour:'2-digit',minute:'2-digit'}).format(ms);
 const fmtD=ms=>new Intl.DateTimeFormat('bg-BG',{timeZone:RACE.tz,weekday:'short',hour:'2-digit',minute:'2-digit'}).format(ms);
 const hm=s=>{s=Math.round(Math.abs(s)/60);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const hms=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/3600)+':'+String(Math.floor(s%3600/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+const cd=(ms,pre)=>`<span class="cd" data-at="${Math.round(ms)}" data-pre="${pre||''}">${(pre||'')+hms((ms-NOW())/1000)}</span>`;
+setInterval(()=>{for(const e of document.querySelectorAll('.cd')){const r=(+e.dataset.at-NOW())/1000;e.textContent=r>0?e.dataset.pre+hms(r):'всеки момент'}for(const e of document.querySelectorAll('.clk'))e.textContent=hms((NOW()-+e.dataset.from)/1000)},1000);
 const km1=k=>k.toFixed(k<10?2:1).replace('.',',');
 let map,mk,line;
 function planSec(plan,k){ // секунди от старта до км k по плана
@@ -101,23 +104,23 @@ async function load(){
   const nx=cps.find(c=>!c.pt);
   // горна карта
   let h='';
-  if(!started&&!live){h=`<div class="mute">Стартът е</div><div class="big">${new Intl.DateTimeFormat('bg-BG',{timeZone:RACE.tz,day:'numeric',month:'long'}).format(start)}, ${fmtT(start)}</div><div class="mute">след ${(start-NOW())>172800e3?Math.ceil((start-NOW())/864e5)+' дни':hm((start-NOW())/1000)+' ч'} · прогноза ${plan&&plan.total?hm(plan.total):'—'}</div>`}
+  if(!started&&!live){h=`<div class="mute">Стартът е</div><div class="big">${new Intl.DateTimeFormat('bg-BG',{timeZone:RACE.tz,day:'numeric',month:'long'}).format(start)}, ${fmtT(start)}</div><div class="mute">${(start-NOW())>172800e3?'след '+Math.ceil((start-NOW())/864e5)+' дни':'остават '+cd(start)} · прогноза ${plan&&plan.total?hm(plan.total):'—'} ч</div>`}
   else if(!live){h=`<div class="big">Проследяването не е активно</div><div class="mute">Последно: ${kmNow?km1(kmNow)+' км'+(j.last?' в '+fmtT(j.last.t*1000):''):'няма данни'}</div>`}
   else{const d=elapsed-pNow;const age=(NOW()-tNow)/60000;
-    h=`<div class="row"><div><div class="mute">Пробягани</div><div class="big">${km1(kmNow)} км</div><div class="mute">от ${km1(RACE.trackKm)} · ${hm(elapsed)} ч от старта</div></div>
+    h=`<div class="row"><div><div class="mute">Пробягани</div><div class="big">${km1(kmNow)} км</div><div class="mute">от ${km1(RACE.trackKm)} </div></div><div><div class="mute">Време от старта</div><div class="big clk" data-from="${start}">${hms((NOW()-start)/1000)}</div><div class="mute">по план финал за ${plan&&plan.total?hm(plan.total):'—'}</div></div>
     <div><div class="mute">Спрямо плана</div><div class="big ${d>120?'late':'ok'}">${Math.abs(d)<120?'по план':(d>0?'+':'−')+hm(d)}</div><div class="mute">${Math.abs(d)<120?'':(d>0?'зад плана':'пред плана')}</div></div></div>
     <div class="bar"><i style="width:${Math.min(100,kmNow/RACE.trackKm*100)}%"></i></div>
-    ${plan&&plan.total?`<p style="margin:12px 0 0">Финал: очакван в <b>${fmtT(start+plan.total*ratio*1000)}</b> (${hm(plan.total*ratio)} ч) <span class="mute">· по план ${fmtT(start+plan.total*1000)} (${hm(plan.total)} ч)</span></p>`:''}
-    ${nx?`<p style="margin:8px 0 0">Следващ пункт: <b>${nx.n}</b> (${km1(nx.k)} км) – очакван ${start+nx.p*ratio*1000<NOW()?'<b>всеки момент</b>':'в <b>'+fmtT(start+nx.p*ratio*1000)+'</b>'} <span class="mute">· по план ${fmtT(start+nx.p*1000)}</span></p>`:'<p><b>Финиширал!</b></p>'}
+    ${plan&&plan.total?`<p style="margin:12px 0 0">Финал: очакван за <b>${hm(plan.total*ratio)}</b> от старта – остават ${cd(start+plan.total*ratio*1000)} <span class="mute">· по план ${hm(plan.total)}</span></p>`:''}
+    ${nx?`<p style="margin:8px 0 0">Следващ пункт: <b>${nx.n}</b> (${km1(nx.k)} км) – остават <b>${cd(start+nx.p*ratio*1000)}</b> <span class="mute">· очакван на ${hm(nx.p*ratio)} от старта, по план ${hm(nx.p)}</span></p>`:'<p><b>Финиширал!</b></p>'}
     <p class="mute" style="margin:6px 0 0">Обновено в ${fmtT(tNow)}${age>20?' – <span class="late">няма нови данни от '+Math.round(age)+' мин (може да е без покритие)</span>':''}</p>`}
   document.getElementById('now').innerHTML=h;
-  document.getElementById('note').textContent=live?'✓ = минат пункт: реален час и колко е напред/назад спрямо плана. За следващите – очакван час по сегашното темпо.':'Очаквани часове по плана при старт в '+fmtT(start)+'.';
+  document.getElementById('note').textContent=live?'Времената са от старта (0:00) до финала. ✓ = минат пункт: на колко време от старта и колко е напред/назад спрямо плана. За следващите – обратно отброяване по сегашното темпо.':'Времената са от старта (0:00, старт в '+fmtT(start)+' унгарско време) до финала.';
   const dif=d=>Math.abs(d)<60?'<span class="ok">навреме</span>':`<span class="${d>0?'late':'ok'}">${d>0?'+':'−'}${hm(d)} ${d>0?'назад':'напред'}</span>`;
-  document.getElementById('tbl').innerHTML='<tr class="mute"><td>Пункт</td><td class="n">Км</td><td class="n">По план</td>'+(live?'<td class="n">Реално / очаквано</td>':'')+'</tr>'+cps.map(c=>{
-    const pl=fmtT(start+c.p*1000);
-    if(c.pt){const d=(c.pt-start)/1000-c.p;return `<tr class="done"><td>✓ ${c.n}</td><td class="n">${km1(c.k)}</td><td class="n">${pl}</td><td class="n"><b>${fmtT(c.pt)}</b><br>${dif(d)}</td></tr>`}
+  document.getElementById('tbl').innerHTML='<tr class="mute"><td>Пункт</td><td class="n">Км</td><td class="n">По план</td>'+(live?'<td class="n">Реално / остават</td>':'')+'</tr>'+cps.map(c=>{
+    const pl=hm(c.p);
+    if(c.pt){const d=(c.pt-start)/1000-c.p;return `<tr class="done"><td>✓ ${c.n}</td><td class="n">${km1(c.k)}</td><td class="n">${pl}</td><td class="n"><b>${hm((c.pt-start)/1000)}</b><br>${dif(d)}</td></tr>`}
     if(!live)return `<tr><td>${c.n}</td><td class="n">${km1(c.k)}</td><td class="n">${pl}</td></tr>`;
-    const eta=start+c.p*ratio*1000;return `<tr class="${c===nx?'next':''}"><td>${c.n}</td><td class="n">${km1(c.k)}</td><td class="n">${pl}</td><td class="n">${fmtT(eta)}<br>${dif((eta-start)/1000-c.p)}</td></tr>`}).join('');
+    const eta=start+c.p*ratio*1000;return `<tr class="${c===nx?'next':''}"><td>${c.n}</td><td class="n">${km1(c.k)}</td><td class="n">${pl}</td><td class="n">${cd(eta)}<br><span class="mute">на ${hm((eta-start)/1000)}</span> ${dif((eta-start)/1000-c.p)}</td></tr>`}).join('');
   drawMap(j,cps,kmNow,live);
 }
 load();if(!DEMO)setInterval(load,10000);
