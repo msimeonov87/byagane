@@ -118,7 +118,7 @@ async function load(){
     ${nx?`<p style="margin:8px 0 0">Следващ пункт: <b>${nx.n}</b> (${km1(nx.k)} км) – по план за ${hms(nx.p)}: <b class="big" style="font-size:22px">${cdp(start+nx.p*1000)}</b></p>`:'<p><b>Финиширал!</b></p>'}
     <p class="mute" style="margin:6px 0 0">Обновено в ${fmtT(tNow)}${age>20?' – <span class="late">няма нови данни от '+Math.round(age)+' мин (може да е без покритие)</span>':''}</p>`}
   document.getElementById('now').innerHTML=h;
-  document.getElementById('note').textContent='„По план“ е времето от старта, за което трябва да си на пункта. „Остават“ отброява на обратно до него (−1:36:00 → 0:00:00; ако мине, става +). Като минеш – за колко време от старта си минал и разликата спрямо плана (− = по-бързо, + = по-бавно).';
+  document.getElementById('note').textContent='„По план“ е времето от старта, за което Миша трябва да стигне до пункта. „Остават“ отброява на обратно колко време има дотам по плана (например −1:36:00 → 0:00:00). Ако времето изтече, преди да е минал, става + и показва колко закъснява. Щом мине през пункта, се вижда за колко време от старта е стигнал и разликата спрямо плана: − значи, че е по-бърз, + значи, че е по-бавен.';
   const dcl=d=>d>0?'late':'ok';
   document.getElementById('tbl').innerHTML='<tr class="mute"><td>Пункт</td><td class="n dsk">Км</td><td class="n dsk">По план</td><td class="n">Остават / минал</td><td class="n">Разлика</td></tr>'+cps.map(c=>{
     const pl=hms(c.p), sub=`<span class="mob">${km1(c.k)} км · по план ${pl}</span>`;
