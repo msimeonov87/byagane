@@ -26,13 +26,13 @@ document.getElementById('go').onclick=async()=>{
   log('Статус: '+t.status+' · начало '+new Date(t.startTimestamp*1000).toLocaleString('bg-BG')+' · обновено '+new Date((t.updateTimestamp||0)*1000).toLocaleString('bg-BG'));
   const safe={};for(const k in t){if(!/key|auth/i.test(k))safe[k]=t[k]}
   raw(JSON.stringify(safe,null,1));
-  const cands=[];for(const k of ['locationFileUrl','livePath','mergeFileUrl','mergePath','sportDetailPath']){if(t[k])cands.push([k,t[k]])}
-  if(Array.isArray(t.locationFileList))t.locationFileList.slice(0,3).forEach((x,i)=>cands.push(['locationFileList'+i,typeof x==='string'?x:(x.url||x.path||JSON.stringify(x))]));
+  const cands=[];for(const k of ['sportDetailFileUrl','locationFileUrl','livePath','mergeFileUrl','mergePath']){if(t[k])cands.push([k,t[k]])}
+  if(Array.isArray(t.locationFileList))t.locationFileList.slice(-2).forEach((x,i)=>cands.push(['locationFileList'+i,typeof x==='string'?x:(x.fileUrl||x.url||x.path||JSON.stringify(x))]));
   const hosts=['https://static.coros.com/','https://oss.coros.com/','https://s3.coros.com/','https://statics.coros.com/'];
   for(const [k,v] of cands){
     const urls=/^https?:/.test(v)?[v]:hosts.map(h=>h+v.replace(/^\//,''));
     let done=false;
-    for(const x of urls){try{const r=await fetch(x);if(!r.ok)continue;const s=await r.text();log('2) '+k+' се чете ✓ ('+s.length+' знака) от '+new URL(x).host,'ok');raw(s.slice(0,800));done=true;break}catch(e){}}
+    for(const x of urls){try{const r=await fetch(x);if(!r.ok)continue;let s;if(/\.gz($|\?)/.test(x)){const buf=await r.arrayBuffer();try{s=await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text()}catch(e){s=new TextDecoder().decode(buf)}}else s=await r.text();log('2) '+k+' се чете ✓ ('+s.length+' знака) от '+new URL(x).host,'ok');raw(s.slice(0,1500));done=true;break}catch(e){log('   ('+new URL(x).host+': '+e.message+')')}}
     if(!done)log('2) '+k+' не се чете оттук','err');
   }
   if(!cands.length)log('Още няма файлове с точки – активността вероятно не е тръгнала (статус '+t.status+').');
