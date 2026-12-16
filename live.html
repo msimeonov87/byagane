@@ -22,7 +22,8 @@ tr.done td{color:var(--mute)}tr.next td{background:#fff4e5;font-weight:600}
 <div class="card" id="now"><span class="mute">Зареждам…</span></div>
 <div id="map"></div>
 <a class="btn" id="coros" target="_blank" rel="noopener">Картата на COROS ↗</a>
-<h2>Пунктове</h2>
+<div id="setbox"></div>
+<h2 id="cph">Пунктове</h2>
 <p class="mute" id="note"></p>
 <table id="tbl"></table>
 <p class="mute" style="margin-top:18px">Местоположението идва от часовника през телефона и COROS и се обновява на около 10–20 секунди (ако телефонът има покритие). Времената в таблицата са от старта; обратното отброяване тече на живо.</p>
@@ -30,12 +31,16 @@ tr.done td{color:var(--mute)}tr.next td{background:#fff4e5;font-weight:600}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const API='https://script.google.com/macros/s/AKfycbzn1fHSnrCF7VFbg5CyuFUQzRaVncgacwI6NKsFwaGxknoJxrOGtlBRHm1N0zx-yjp7jg/exec';
-const Q=new URLSearchParams(location.search), TEST=Q.get('test')==='1', DEMO=Number(Q.get('demo'))||0;
+const Q=new URLSearchParams(location.search), TEST=Q.get('test')==='1', RUN=Q.get('run')==='1', SET=Q.get('set')==='1', DEMO=Number(Q.get('demo'))||0;
 let FAKE=0;const NOW=()=>FAKE||Date.now();
 const RACE={sheet:'Ultrabalaton',name:'Ultrabalaton 2027',start:Date.UTC(2027,3,23,5,0,0),officialKm:210,trackKm:206.6,tz:'Europe/Budapest',coros:'https://s.coros.com/TU3Lcn4f',
  cps:[['Fövenyes',11.7],['Zánka',20],['Révfülöp',29.8],['Badacsonyörs',40.1],['Badacsonytördemic',49.5],['Balatongyörök',60],['Keszthely',73.6],['Balatonberény',85.6],['Balatonmáriafürdő',94.8],['Fonyód',106.2],['Balatonlelle',120.9],['Balatonszárszó',131.1],['Zamárdi',141.8],['Siófok – запад',149.3],['Siófok – кампус',152.6],['Siófok-Sóstó',159.9],['Balatonakarattya',170.4],['Balatonfűzfő',181.9],['Balatonalmádi',191.3],['Csopak',202],['Финал',210]]};
 {const r=Q.get('race');if(r&&r!==RACE.sheet){Object.assign(RACE,{sheet:r,name:r,cps:[],officialKm:0,trackKm:0,start:0})}}
 if(TEST){RACE.name='Проба (разходка)';RACE.cps=[...Array(10)].map((_,i)=>['Тест '+(i+1),(i+1)*0.25]);RACE.officialKm=RACE.trackKm=1;RACE.tz=Intl.DateTimeFormat().resolvedOptions().timeZone}
+if(RUN){Object.assign(RACE,{sheet:'',name:'Мишо бяга на живо',cps:[],officialKm:0,trackKm:0,start:0,tz:Intl.DateTimeFormat().resolvedOptions().timeZone});document.getElementById('sub').textContent='Тренировка · проследяване на живо от часовника';for(const id of ['cph','note','tbl','coros'])document.getElementById(id).style.display='none'}
+if(RUN&&SET){document.getElementById('setbox').innerHTML='<div class="card"><b>Връзка от COROS за живото проследяване</b><p class="mute" style="margin:4px 0 8px">Постави връзката, която COROS дава при пускане на live track (s.coros.com/…). Запазва се и страницата започва да показва новото бягане.</p><input id="lu" type="url" placeholder="https://s.coros.com/…" style="width:100%;font:16px system-ui;padding:10px;border-radius:10px;border:1px solid var(--line)"><div style="margin-top:8px"><button class="btn" id="lus" style="cursor:pointer">Запази връзката</button> <span id="lum" class="mute"></span></div></div>';
+ document.getElementById('lus').onclick=async()=>{const v=document.getElementById('lu').value.trim(),m=document.getElementById('lum');if(!v){m.textContent='Постави връзката.';return}m.textContent='Записвам…';
+  try{const r=await (await fetch(API+'?live=1&setlive='+encodeURIComponent(v))).json();m.textContent=r.msg||(r.ok?'Готово.':'Грешка.');if(r.ok){TRACK=[];SINCE=0;LASTT=0;load()}}catch(e){m.textContent='Няма връзка със сървъра.'}}}
 document.getElementById('title').textContent=RACE.name;document.getElementById('coros').href=RACE.coros;
 const fmtT=ms=>new Intl.DateTimeFormat('bg-BG',{timeZone:RACE.tz,hour:'2-digit',minute:'2-digit'}).format(ms);
 const fmtD=ms=>new Intl.DateTimeFormat('bg-BG',{timeZone:RACE.tz,weekday:'short',hour:'2-digit',minute:'2-digit'}).format(ms);
@@ -57,9 +62,9 @@ function hav(a,b){const r=Math.PI/180,dla=(b[0]-a[0])*r,dlo=(b[1]-a[1])*r,h=Math
 function routeAt(km){const R=ROUTE,m=km*1000;let i=R.cum.findIndex(c=>c>=m);if(i<=0)return R.pts[Math.max(0,i)];const f=(m-R.cum[i-1])/Math.max(1e-6,R.cum[i]-R.cum[i-1]);return [R.pts[i-1][0]+(R.pts[i][0]-R.pts[i-1][0])*f,R.pts[i-1][1]+(R.pts[i][1]-R.pts[i-1][1])*f]}
 function drawMap(j,cps,kmNow,live){
   if(!window.L)return;const el=document.getElementById('map');
-  if(TEST)j.route=null;
+  if(TEST||RUN)j.route=null;
   if(j.route&&j.route.enc&&!ROUTE){const pts=polyDec(j.route.enc),cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+hav(pts[i-1],pts[i]));ROUTE={pts,cum,len:cum[cum.length-1]/1000}}
-  const ll=live&&j.last&&j.last.lat?[j.last.lat,j.last.lng]:null;
+  const ll=(live||RUN)&&j.last&&j.last.lat?[j.last.lat,j.last.lng]:null;
   if(!ROUTE&&!ll){el.style.display='none';return}el.style.display='';
   if(!map){map=L.map('map');L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map)}
   const first=!map._loaded;
@@ -76,7 +81,7 @@ function drawMap(j,cps,kmNow,live){
     const tr=TRACK.map(p=>[p[0],p[1]]).concat(ll?[ll]:[]);
     if(!line){lineCase=L.polyline(tr,{color:'#3a3000',weight:9,opacity:.75,lineCap:'round',lineJoin:'round',smoothFactor:0}).addTo(map);line=L.polyline(tr,{color:'#ffd60a',weight:5,opacity:1,lineCap:'round',lineJoin:'round',smoothFactor:0}).addTo(map)}else{lineCase.setLatLngs(tr);line.setLatLngs(tr)}}
   if(ll){if(!mk){mkHalo=L.circleMarker(ll,{radius:16,stroke:false,fillColor:'#ffd60a',fillOpacity:.35,interactive:false}).addTo(map);mk=L.circleMarker(ll,{radius:10,color:'#1d1d1b',weight:3,fillColor:'#ffd60a',fillOpacity:1}).addTo(map)}else{mkHalo.setLatLng(ll);mk.setLatLng(ll)}}
-  if(first){if(ll&&live)map.setView(ll,TEST?15:11);else if(routeLine)map.fitBounds(routeLine.getBounds(),{padding:[16,16]});else if(line)map.fitBounds(line.getBounds(),{padding:[20,20],maxZoom:15});else if(ll)map.setView(ll,14)}
+  if(first){if(ll&&live)map.setView(ll,TEST||RUN?15:11);else if(routeLine)map.fitBounds(routeLine.getBounds(),{padding:[16,16]});else if(line)map.fitBounds(line.getBounds(),{padding:[20,20],maxZoom:15});else if(ll)map.setView(ll,14)}
 }
 function passAt(j,g){ // час (ms), когато е минат км g по GPS – от точните отметки на скрипта
   const st=j.step||0.25,M=j.marks||[];if(g>(j.gpsKm||0))return null;
@@ -84,7 +89,7 @@ function passAt(j,g){ // час (ms), когато е минат км g по GPS
   if(t0==null)return null;if(t1==null)return (j.last?j.last.t:t0)*1000;
   return (t0+(t1-t0)*(g-i*st)/st)*1000}
 async function load(){
-  let j;try{j=await (await fetch(API+'?live=1&race='+encodeURIComponent(RACE.sheet)+'&since='+SINCE)).json()}catch(e){document.getElementById('now').innerHTML='<span class="late">Няма връзка със сървъра. Опитвам пак след малко.</span>';return}
+  let j;try{j=await (await fetch(API+'?live=1'+(RACE.sheet?'&race='+encodeURIComponent(RACE.sheet):'')+'&since='+SINCE)).json()}catch(e){document.getElementById('now').innerHTML='<span class="late">Няма връзка със сървъра. Опитвам пак след малко.</span>';return}
   if(!j.ok){document.getElementById('now').innerHTML='<span class="late">'+(j.msg||'Грешка')+'</span>';return}
   if(DEMO&&j.plan){ // показно: как изглежда на км DEMO, ако е 4% по-бавно от плана
     if(j.route&&j.route.enc&&!ROUTE){const pts=polyDec(j.route.enc),cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+hav(pts[i-1],pts[i]));ROUTE={pts,cum,len:cum[cum.length-1]/1000}}
@@ -105,6 +110,16 @@ async function load(){
   const kmNow=kmG?kmG*f:kmW; // GPS км се обновяват на 15 сек, коригирани към км на часовника
   const tNow=j.last&&j.last.t?j.last.t*1000:(j.updated?j.updated*1000:NOW());
   const live=j.status===1&&kmNow>0&&(TEST||!RACE.start||tNow>=RACE.start-3600e3), started=NOW()>=start; // проследяване от преди старта (напр. проба) не се брои
+  if(RUN){
+    const st=j.detail&&j.detail.startMs||0, sec=j.detail&&j.detail.sec||0, km=kmNow, age=(NOW()-tNow)/60000, has=km>0.01;
+    const pace=has&&sec?hms(sec/km).replace(/^0:/,''):'—';
+    let h;
+    if(!has)h='<div class="big">Още няма бягане</div><div class="mute">Щом Мишо пусне live track на часовника, тук ще се появи къде е.</div>';
+    else h=`<div class="row"><div><div class="mute">Пробягани</div><div class="big">${km1(km)} км</div></div>
+      <div><div class="mute">${live?'Време от старта':'Време'}</div><div class="big ${live&&st?'clk':''}" ${live&&st?`data-from="${st}"`:''}>${live&&st?hms((NOW()-st)/1000):hms(sec)}</div></div>
+      <div><div class="mute">Среден пейс</div><div class="big">${pace}</div><div class="mute">мин/км</div></div></div>
+      <p class="mute" style="margin:8px 0 0">${live?'На живо · обновено в '+fmtT(tNow)+(age>20?' – <span class="late">няма нови данни от '+Math.round(age)+' мин (може да е без покритие)</span>':''):'Бягането приключи'+(st?' · старт '+fmtD(st):'')}</p>`;
+    document.getElementById('now').innerHTML=h;drawMap(j,[],kmNow,live);return}
   const elapsed=(tNow-start)/1000, pNow=planSec(plan,kmNow), ratio=live&&pNow>600?elapsed/pNow:1;
   const cps=RACE.cps.map(([n,k])=>{const tk=k*scale,p=planSec(plan,tk);const pt=live&&kmNow>=tk?passAt(j,tk/f):null;return{n,k,tk,p,pt}});
   const nx=cps.find(c=>!c.pt), lastCp=[...cps].reverse().find(c=>c.pt);
