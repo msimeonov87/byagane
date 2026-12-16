@@ -113,6 +113,9 @@ async function load(){
   if(RUN){
     const st=j.detail&&j.detail.startMs||0, sec=j.detail&&j.detail.sec||0, km=kmNow, age=(NOW()-tNow)/60000, has=km>0.01;
     if(live&&age>60)live=false; // без нови данни над час – смятаме, че е приключило
+    if(!live&&age>180){ // старо бягане (над 3 часа без данни) – не го показваме
+      document.getElementById('now').innerHTML='<div class="big">В момента Мишо не бяга</div><div class="mute">Щом пусне live track на часовника, тук ще се появи къде е.</div>';
+      document.getElementById('map').style.display='none';return}
     const pace=has&&sec?hms(sec/km).replace(/^0:/,''):'—';
     let h;
     if(!has)h='<div class="big">Още няма бягане</div><div class="mute">Щом Мишо пусне live track на часовника, тук ще се появи къде е.</div>';
