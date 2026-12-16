@@ -51,7 +51,7 @@ function drawMap(j,cps,kmNow,live){
   if(!window.L)return;const el=document.getElementById('map');
   if(TEST)j.route=null;
   if(j.route&&j.route.enc&&!ROUTE){const pts=polyDec(j.route.enc),cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+hav(pts[i-1],pts[i]));ROUTE={pts,cum,len:cum[cum.length-1]/1000}}
-  const ll=j.last&&j.last.lat?[j.last.lat,j.last.lng]:null;
+  const ll=live&&j.last&&j.last.lat?[j.last.lat,j.last.lng]:null;
   if(!ROUTE&&!ll){el.style.display='none';return}el.style.display='';
   if(!map){map=L.map('map');L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map)}
   const first=!map._loaded;
@@ -87,7 +87,7 @@ async function load(){
   const f=kmG>0.05&&kmW>0?Math.min(1.03,Math.max(0.97,kmW/kmG)):1; // часовник/GPS – малка корекция, за да съвпадат с часовника
   const kmNow=kmG?kmG*f:kmW; // GPS км се обновяват на 15 сек, коригирани към км на часовника
   const tNow=j.last&&j.last.t?j.last.t*1000:(j.updated?j.updated*1000:Date.now());
-  const live=j.status===1&&kmNow>0, started=Date.now()>=start;
+  const live=j.status===1&&kmNow>0&&(TEST||!RACE.start||tNow>=RACE.start-3600e3), started=Date.now()>=start; // проследяване от преди старта (напр. проба) не се брои
   const elapsed=(tNow-start)/1000, pNow=planSec(plan,kmNow), ratio=live&&pNow>600?elapsed/pNow:1;
   const cps=RACE.cps.map(([n,k])=>{const tk=k*scale,p=planSec(plan,tk);const pt=live&&kmNow>=tk?passAt(j,tk/f):null;return{n,k,tk,p,pt}});
   const nx=cps.find(c=>!c.pt);
