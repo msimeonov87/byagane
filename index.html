@@ -710,7 +710,7 @@ async function openRace(n){raceSel=n;raceVals=null;raceEd={drop:null,gear:null,m
   if(cur==='race'&&raceSel===n)render();window.scrollTo(0,0)}
 let raceTab='over';
 let raceEd={drop:null,gear:null,msg:''};
-function raceSlots(R){const iD=R.findIndex(r=>/^DROP BAG/.test(String((r||[])[0]||'')));if(iD<0)return null;let iO=-1;for(let i=iD+3;i<R.length&&i<iD+80;i++){if(String((R[i]||[])[0]||'')==='Общо'){iO=i;break}}if(iO<0)return null;return {first:iD+4,last:iO,rows:R.slice(iD+3,iO)}}
+function raceSlots(R){const iD=R.findIndex(r=>/^DROP BAG/.test(String((r||[])[0]||'')));if(iD<0||String((R[iD+1]||[])[0]||'')!=='Пункт'||String((R[iD+2]||[])[0]||'')!=='Старт')return null;let iO=-1;for(let i=iD+3;i<R.length&&i<iD+80;i++){if(String((R[i]||[])[0]||'')==='Общо'){iO=i;break}}if(iO<0)return null;return {first:iD+4,last:iO,rows:R.slice(iD+3,iO)}}
 function dropEdHtml(R){const s=raceSlots(R);if(!s)return '';
   if(!raceEd.drop)raceEd.drop=s.rows.filter(r=>r&&(String(r[0]||'').trim()||num(r[1]))).map(r=>({n:String(r[0]||''),km:String(r[1]||''),o:String(r[12]||'')}));
   const L=raceEd.drop,max=s.rows.length;
@@ -1158,9 +1158,9 @@ view.addEventListener('click',async e=>{
   if(b.dataset.chk){const row=+b.dataset.chk,r=checks[row-1];const nv=String(r[3]||'').trim()?'':'✓';r[3]=nv;render();
     try{await call(GS,'update_values',{spreadsheetId:SID,range:'Проверка!D'+row,values:[[nv]]},{cache:false})}catch(err){r[3]=nv?'':'✓';render();alertMsg(errText(err,GS))}return}
   if(b.dataset.deadd){raceEd.drop.push({n:'',km:'',o:''});raceEd.msg='';render();const q=view.querySelectorAll('[data-de$=":km"]');if(q.length)q[q.length-1].focus();return}
-  if(b.dataset.dedel){raceEd.drop.splice(+b.dataset.dedel,1);raceEd.msg='';render();return}
+  if(b.dataset.dedel){raceEd.drop.splice(+b.dataset.dedel,1);await saveRaceEd('drop');return}
   if(b.dataset.geadd){raceEd.gear.push({t:'',c:1});raceEd.msg='';render();const q=view.querySelectorAll('[data-ge$=":t"]');if(q.length)q[q.length-1].focus();return}
-  if(b.dataset.gedel){raceEd.gear.splice(+b.dataset.gedel,1);raceEd.msg='';render();return}
+  if(b.dataset.gedel){raceEd.gear.splice(+b.dataset.gedel,1);await saveRaceEd('gear');return}
   if(b.dataset.gecnt){const [i,d]=b.dataset.gecnt.split(':').map(Number);raceEd.gear[i].c=Math.max(1,raceEd.gear[i].c+d);raceEd.msg='';render();return}
   if(b.dataset.desave||b.dataset.gesave){await saveRaceEd(b.dataset.desave?'drop':'gear');return}
   if(b.dataset.rtab){const k=b.dataset.rtab,n=cur==='race'?raceSel:sheetSel;raceTab=k;raceEd.msg='';if(k==='data'){raceSel=n;openRaceSheet(n)}else if(cur==='race')render();else openRace(n);window.scrollTo(0,0);return}
