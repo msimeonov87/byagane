@@ -80,7 +80,7 @@ async function loadElev(){if(ELEV||elevBusy||!ROUTE)return;elevBusy=true;const k
     ELEV=out.map((e,i)=>[RACE.officialKm*i/N,e]);try{localStorage.setItem(key,JSON.stringify(ELEV))}catch(e){}}catch(e){}finally{elevBusy=false}}
 function drawProfile(kmOff,cps){const el=document.getElementById('prof');if(!el)return;if(!ROUTE||RUN||TEST){el.innerHTML='';return}
   if(!ELEV){el.innerHTML='';loadElev().then(()=>{if(ELEV)drawProfile(kmOff,cps)});return}
-  const W=1000,H=190,pl=40,pr=8,pt=12,pb=24,K=RACE.officialKm,es=ELEV.map(e=>e[1]),mn=Math.floor(Math.min(...es)/20)*20,mx=Math.ceil(Math.max(...es)/20)*20+20;
+  const W=Math.max(320,Math.round(el.clientWidth||1000)),H=W<600?170:190,pl=40,pr=8,pt=12,pb=24,K=RACE.officialKm,es=ELEV.map(e=>e[1]),mn=Math.floor(Math.min(...es)/20)*20,mx=Math.ceil(Math.max(...es)/20)*20+20;
   const X=k=>pl+(W-pl-pr)*k/K,Y=e=>pt+(H-pt-pb)*(1-(e-mn)/(mx-mn));
   const line=ELEV.map((e,i)=>(i?'L':'M')+X(e[0]).toFixed(1)+','+Y(e[1]).toFixed(1)).join(''),area=line+`L${X(K)},${H-pb}L${X(0)},${H-pb}Z`;
   let up=0;for(let i=1;i<es.length;i++)if(es[i]>es[i-1])up+=es[i]-es[i-1];
@@ -90,7 +90,7 @@ function drawProfile(kmOff,cps){const el=document.getElementById('prof');if(!el)
   g+=`<path d="${area}" fill="#e6e4de"/><path d="${line}" fill="none" stroke="#9a9a94" stroke-width="2"/>`;
   g+=`<g clip-path="url(#pc)"><path d="${area}" fill="#ffd60a" opacity=".55"/><path d="${line}" fill="none" stroke="#3a3000" stroke-width="2.5"/></g>`;
   for(const c of cps||[])g+=`<line x1="${X(c.k)}" x2="${X(c.k)}" y1="${H-pb}" y2="${H-pb+5}" stroke="${c.pt?'#1a7f37':'#1d1d1b'}" stroke-width="2"><title>${c.n} · ${km1(c.k)} км</title></line>`;
-  for(let k=0;k<=K;k+=K>100?25:10)g+=`<text x="${X(k)}" y="${H-4}" text-anchor="middle" font-size="12" fill="#6b6b66">${k}</text>`;
+  for(let k=0;k<=K;k+=K>100?(W<600?50:25):10)g+=`<text x="${X(k)}" y="${H-4}" text-anchor="middle" font-size="12" fill="#6b6b66">${k}</text>`;
   if(kmOff>0)g+=`<circle cx="${X(kx)}" cy="${Y(eAt)}" r="7" fill="#ffd60a" stroke="#1d1d1b" stroke-width="2.5"/>`;
   el.innerHTML=`<h2 style="margin:8px 0 4px">Профил на трасето</h2><p class="mute" style="margin:0 0 4px">${kmOff>0?'Сега на около '+Math.round(eAt)+' м надм. височина · ':''}изкачване общо ≈ ${Math.round(up/10)*10} м</p><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Профил на трасето">${g}</svg>`}
 function curPace(){ // моментен пейс: последните ~2 мин от GPS следата (сек/км)
