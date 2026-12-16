@@ -145,18 +145,22 @@ async function load(){
     const p=ROUTE?routeAt(DEMO*ROUTE.len/RACE.trackKm):[46.94,17.89];
     Object.assign(j,{status:1,detail:{km:DEMO},gpsKm:DEMO,marks:mk,step:st,last:{lat:p[0],lng:p[1],t:Math.round(tt/1000)},track:[]});
     document.getElementById('title').textContent=RACE.name+' – показно (км '+DEMO+')'}
+  if(j.test&&!RACE.isTest){RACE.isTest=true;RACE.tz=Intl.DateTimeFormat().resolvedOptions().timeZone;RACE.cps=j.test.cps||[];RACE.officialKm=RACE.trackKm=j.test.km||0;RACE.start=j.test.start||0;
+    document.getElementById('sub').textContent='Мишо · пробно състезание'+(RACE.trackKm?' · '+km1(RACE.trackKm)+' км':'')}
   // следата: идват само точките след SINCE; последните 30 мин се презаписват всеки път (COROS още ги слива)
   TRACK=TRACK.filter(p=>p[2]<=SINCE).concat((j.track||[]).filter(p=>p[2]>SINCE));
   if(TRACK.length)SINCE=Math.max(0,TRACK[TRACK.length-1][2]-1800);
   // след прекъсване на покритието (>25 мин без нови данни) – при следващото обновяване изтегля цялата следа наново, за да се попълни и дупката
   {const lt=j.last&&j.last.t||0;if(lt&&LASTT&&lt-LASTT>1500)REFILL=true;if(lt)LASTT=lt;if(REFILL&&!DEMO){REFILL=false;SINCE=0;TRACK=[]}}
   const plan=j.plan, scale=RACE.trackKm/RACE.officialKm;
-  const start=TEST&&j.detail&&j.detail.startMs?j.detail.startMs:RACE.start;
+  const start=(TEST||(RACE.isTest&&!RACE.start))&&j.detail&&j.detail.startMs?j.detail.startMs:RACE.start;
   const kmW=j.detail&&j.detail.km!=null?j.detail.km:0, kmG=j.gpsKm||0;
   const f=kmG>0.05&&kmW>0?Math.min(1.03,Math.max(0.97,kmW/kmG)):1; // часовник/GPS – малка корекция, за да съвпадат с часовника
   const kmNow=kmG?kmG*f:kmW; // GPS км се обновяват на 15 сек, коригирани към км на часовника
   const tNow=j.last&&j.last.t?j.last.t*1000:(j.updated?j.updated*1000:NOW());
-  let live=j.status===1&&kmNow>0&&(TEST||!RACE.start||tNow>=RACE.start-3600e3), started=NOW()>=start; // проследяване от преди старта (напр. проба) не се брои
+  let live=j.status===1&&kmNow>0&&(TEST||!RACE.start||tNow>=RACE.start-3600e3), started=NOW()>=start;
+  if(RACE.isTest&&!RACE.start&&live&&NOW()-tNow>3600e3)live=false; // старо проследяване – още не е тръгнал на теста
+  // (напр. проба) не се брои
   if(RUN){
     const st=j.detail&&j.detail.startMs||0, sec=j.detail&&j.detail.sec||0, km=kmNow, age=(NOW()-tNow)/60000, has=km>0.01;
     if(live&&age>60)live=false; // без нови данни над час – смятаме, че е приключило
@@ -177,7 +181,8 @@ async function load(){
   const nx=cps.find(c=>!c.pt), lastCp=[...cps].reverse().find(c=>c.pt);
   // горна карта
   let h='';
-  if(!started&&!live){h=`<div class="mute">Стартът е</div><div class="big">${new Intl.DateTimeFormat('bg-BG',{timeZone:RACE.tz,day:'numeric',month:'long'}).format(start)}, ${fmtT(start)}</div><div class="mute">${(start-NOW())>172800e3?'след '+Math.ceil((start-NOW())/864e5)+' дни':'остават '+cd(start)} · прогноза ${plan&&plan.total?hm(plan.total):'—'} ч</div>`}
+  if(RACE.isTest&&!RACE.start&&!live){h=`<div class="mute">Пробно състезание</div><div class="big">Стартът е, когато Мишо пусне часовника</div><div class="mute">цел ${plan&&plan.total?hms(plan.total):'—'} за ${km1(RACE.trackKm||0)} км</div>`}
+  else if(!started&&!live){h=`<div class="mute">Стартът е</div><div class="big">${new Intl.DateTimeFormat('bg-BG',{timeZone:RACE.tz,day:'numeric',month:'long'}).format(start)}, ${fmtT(start)}</div><div class="mute">${(start-NOW())>172800e3?'след '+Math.ceil((start-NOW())/864e5)+' дни':'остават '+cd(start)} · прогноза ${plan&&plan.total?hm(plan.total):'—'} ч</div>`}
   else if(!live){h=`<div class="big">Проследяването не е активно</div><div class="mute">Последно: ${kmNow?km1(kmNow)+' км'+(j.last?' в '+fmtT(j.last.t*1000):''):'няма данни'}</div>`}
   else{const d=elapsed-pNow;const age=(NOW()-tNow)/60000;
     h=`<div class="row"><div><div class="mute">Пробягани</div><div class="big">${km1(kmNow)} км</div><div class="mute">от ${km1(RACE.trackKm)} </div></div><div><div class="mute">Време от старта</div><div class="big clk" data-from="${start}">${hms((NOW()-start)/1000)}</div><div class="mute">по план финал за ${plan&&plan.total?hm(plan.total):'—'}</div></div>
