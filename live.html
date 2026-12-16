@@ -46,7 +46,7 @@ const sg=r=>(r<0?'−':r>0?'+':'')+hms(Math.abs(r)); // −1:36:00 = остав�
 const cdp=at=>{const r=(NOW()-at)/1000;return `<span class="cdp ${r>0?'late':'ok'}" data-at="${Math.round(at)}">${sg(r)}</span>`};
 setInterval(()=>{for(const e of document.querySelectorAll('.cdp')){const r=(NOW()-+e.dataset.at)/1000;e.textContent=sg(r);e.className='cdp '+(r>0?'late':'ok')}for(const e of document.querySelectorAll('.cd')){const r=(+e.dataset.at-NOW())/1000;e.textContent=r>0?e.dataset.pre+hms(r):'всеки момент'}for(const e of document.querySelectorAll('.clk'))e.textContent=hms((NOW()-+e.dataset.from)/1000)},1000);
 const km1=k=>k.toFixed(k<10?2:1).replace('.',',');
-let map,mk,line;
+let map,mk,line,mkHalo,lineCase,doneCase;
 function planSec(plan,k){ // секунди от старта до км k по плана
   if(TEST)return k*600; if(!plan||!plan.segs||!plan.segs.length)return null;const S=plan.segs;
   for(let i=0;i<S.length;i++){const a=S[i],b=S[i+1]||[plan.km,plan.total];if(k<=b[0])return a[1]+(b[1]-a[1])*Math.max(0,(k-a[0]))/Math.max(1e-6,(b[0]-a[0]))}
@@ -71,11 +71,11 @@ function drawMap(j,cps,kmNow,live){
       const exp=kmNow*ROUTE.len/RACE.trackKm*1000;let best=rIdx,bd=1e12;
       for(let i=0;i<ROUTE.pts.length;i++){if(Math.abs(ROUTE.cum[i]-exp)>3000)continue;const d=hav(ROUTE.pts[i],ll);if(d<bd){bd=d;best=i}}
       rIdx=best;const done=ROUTE.pts.slice(0,rIdx+1);
-      if(!doneLine)doneLine=L.polyline(done,{color:'#c8102e',weight:6,opacity:.9,lineCap:'round',lineJoin:'round',smoothFactor:0}).addTo(map);else doneLine.setLatLngs(done)}
+      if(!doneLine){doneCase=L.polyline(done,{color:'#3a3000',weight:10,opacity:.75,lineCap:'round',lineJoin:'round',smoothFactor:0}).addTo(map);doneLine=L.polyline(done,{color:'#ffd60a',weight:6,opacity:1,lineCap:'round',lineJoin:'round',smoothFactor:0}).addTo(map)}else{doneCase.setLatLngs(done);doneLine.setLatLngs(done)}}
   }else{ // без маршрут – рисуваме самата следа от часовника
     const tr=TRACK.map(p=>[p[0],p[1]]).concat(ll?[ll]:[]);
-    if(!line)line=L.polyline(tr,{color:'#c8102e',weight:5,opacity:.85,lineCap:'round',lineJoin:'round',smoothFactor:0}).addTo(map);else line.setLatLngs(tr)}
-  if(ll){if(!mk)mk=L.circleMarker(ll,{radius:9,color:'#fff',weight:3,fillColor:'#c8102e',fillOpacity:1}).addTo(map);else mk.setLatLng(ll)}
+    if(!line){lineCase=L.polyline(tr,{color:'#3a3000',weight:9,opacity:.75,lineCap:'round',lineJoin:'round',smoothFactor:0}).addTo(map);line=L.polyline(tr,{color:'#ffd60a',weight:5,opacity:1,lineCap:'round',lineJoin:'round',smoothFactor:0}).addTo(map)}else{lineCase.setLatLngs(tr);line.setLatLngs(tr)}}
+  if(ll){if(!mk){mkHalo=L.circleMarker(ll,{radius:16,stroke:false,fillColor:'#ffd60a',fillOpacity:.35,interactive:false}).addTo(map);mk=L.circleMarker(ll,{radius:10,color:'#1d1d1b',weight:3,fillColor:'#ffd60a',fillOpacity:1}).addTo(map)}else{mkHalo.setLatLng(ll);mk.setLatLng(ll)}}
   if(first){if(ll&&live)map.setView(ll,TEST?15:11);else if(routeLine)map.fitBounds(routeLine.getBounds(),{padding:[16,16]});else if(line)map.fitBounds(line.getBounds(),{padding:[20,20],maxZoom:15});else if(ll)map.setView(ll,14)}
 }
 function passAt(j,g){ // час (ms), когато е минат км g по GPS – от точните отметки на скрипта
