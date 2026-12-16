@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="bg"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Проба: COROS на живо</title>
+<style>body{font:15px system-ui,sans-serif;margin:16px;max-width:720px}pre{white-space:pre-wrap;word-break:break-all;background:#f3f3f3;padding:8px;border-radius:8px;font-size:12px}input{width:100%;font-size:15px;padding:8px}button{font-size:15px;padding:8px 14px;margin-top:8px}.ok{color:#1a7f37}.err{color:#b42318}</style></head>
+<body>
+<h3>Проба: чете ли се COROS на живо</h3>
+<p>Постави връзката от COROS (s.coros.com/… или faq.coros.com/share/sport-live?…) и натисни „Провери“.</p>
+<input id="u" placeholder="https://s.coros.com/…"><br><button id="go">Провери</button>
+<div id="out"></div>
+<script>
+const out=document.getElementById('out');
+const log=(t,c)=>{const p=document.createElement('p');p.className=c||'';p.textContent=t;out.appendChild(p)};
+const raw=(t)=>{const p=document.createElement('pre');p.textContent=t;out.appendChild(p)};
+document.getElementById('go').onclick=async()=>{
+  out.innerHTML='';let u=document.getElementById('u').value.trim();
+  let id,key;
+  try{
+    let q=new URL(u);
+    if(!q.searchParams.get('id')){log('Отварям кратката връзка…');try{const r=await fetch(u,{redirect:'follow'});q=new URL(r.url)}catch(e){log('Кратката връзка не се отваря оттук. Отвори я в браузъра и копирай дългия адрес (faq.coros.com/share/sport-live?…).','err');return}}
+    id=q.searchParams.get('id');key=q.searchParams.get('key');
+  }catch(e){log('Невалидна връзка.','err');return}
+  if(!id||!key){log('В адреса няма id и key.','err');return}
+  let j;
+  try{j=await (await fetch('https://fastfloweu.coros.com/sport/live/query?id='+encodeURIComponent(id)+'&key='+encodeURIComponent(key))).json();log('1) Данните за проследяването се четат ✓','ok')}catch(e){log('1) Не се четат: '+e,'err');return}
+  const t=(j.data||{}).sportLiveTrip||{};
+  log('Статус: '+t.status+' · начало '+new Date(t.startTimestamp*1000).toLocaleString('bg-BG')+' · обновено '+new Date((t.updateTimestamp||0)*1000).toLocaleString('bg-BG'));
+  const safe={};for(const k in t){if(!/key|auth/i.test(k))safe[k]=t[k]}
+  raw(JSON.stringify(safe,null,1));
+  const cands=[];for(const k of ['locationFileUrl','livePath','mergeFileUrl','mergePath','sportDetailPath']){if(t[k])cands.push([k,t[k]])}
+  if(Array.isArray(t.locationFileList))t.locationFileList.slice(0,3).forEach((x,i)=>cands.push(['locationFileList'+i,typeof x==='string'?x:(x.url||x.path||JSON.stringify(x))]));
+  const hosts=['https://static.coros.com/','https://oss.coros.com/','https://s3.coros.com/','https://statics.coros.com/'];
+  for(const [k,v] of cands){
+    const urls=/^https?:/.test(v)?[v]:hosts.map(h=>h+v.replace(/^\//,''));
+    let done=false;
+    for(const x of urls){try{const r=await fetch(x);if(!r.ok)continue;const s=await r.text();log('2) '+k+' се чете ✓ ('+s.length+' знака) от '+new URL(x).host,'ok');raw(s.slice(0,800));done=true;break}catch(e){}}
+    if(!done)log('2) '+k+' не се чете оттук','err');
+  }
+  if(!cands.length)log('Още няма файлове с точки – активността вероятно не е тръгнала (статус '+t.status+').');
+};
+</script></body></html>
