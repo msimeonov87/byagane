@@ -149,7 +149,7 @@ async function load(){
     document.getElementById('sub').textContent='Мишо · пробно състезание'+(RACE.trackKm?' · '+km1(RACE.trackKm)+' км':'')}
   // следата: идват само точките след SINCE; последните 30 мин се презаписват всеки път (COROS още ги слива)
   TRACK=TRACK.filter(p=>p[2]<=SINCE).concat((j.track||[]).filter(p=>p[2]>SINCE));
-  {const s0=j.detail&&j.detail.startMs?Math.floor(j.detail.startMs/1000)-120:0;if(s0&&!DEMO)TRACK=TRACK.filter(p=>p[2]>=s0)} // само точките от текущото бягане (не и от предишно)
+  {const s0=j.detail&&j.detail.startMs?Math.floor(j.detail.startMs/1000):0;if(s0&&!DEMO)TRACK=TRACK.filter(p=>p[2]>=s0);TRACK.sort((a,b)=>a[2]-b[2])} // само точките от текущото бягане (не и от предишно)
   if(TRACK.length)SINCE=Math.max(0,TRACK[TRACK.length-1][2]-1800);
   // след прекъсване на покритието (>25 мин без нови данни) – при следващото обновяване изтегля цялата следа наново, за да се попълни и дупката
   {const lt=j.last&&j.last.t||0;if(lt&&LASTT&&lt-LASTT>1500)REFILL=true;if(lt)LASTT=lt;if(REFILL&&!DEMO){REFILL=false;SINCE=0;TRACK=[]}}
