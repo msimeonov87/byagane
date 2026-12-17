@@ -178,6 +178,7 @@ const txt=p=>typeof p==='string'?p:(p&&p.text)||JSON.stringify(p||'');
 async function loadPlan(refresh){
   const p=await call(GS,'get_values',{spreadsheetId:SID,range:'План!A5:L221'},{cache:refresh?{refresh:true,staleTime:0,gcTime:3e5}:{staleTime:6e4,gcTime:3e5}});
   plan=vals(p).map((r,i)=>({row:i+5,date:pd(r[0]),A:r[0]||'',B:r[1]||'',C:r[2]||'',D:r[3]||'',E:r[4]||'',F:r[5]||'',G:r[6]||'',H:r[7]||'',I:r[8]||'',J:r[9]||'',K:r[10]||'',L:r[11]||''})).filter(x=>x.date);
+  try{sil=vals(await call(GS,'get_values',{spreadsheetId:SID,range:'Силова!A2:F400'},{cache:{staleTime:6e4,gcTime:3e5}}))}catch(_){sil=[]}
   document.getElementById('fresh').textContent='Таблицата е заредена '+new Date().toLocaleTimeString('bg-BG',{hour:'2-digit',minute:'2-digit'});
 }
 async function loadSeason(){
@@ -870,6 +871,9 @@ async function fbSave(row,b){const x=plan.find(p=>p.row===row),t=String((documen
     x.K=nv;fbAsk=false;fbOpen=false;fbMsg='Записано в бележката за деня. Анализът го взема предвид.';render();
     if(typeof analyzeDay==='function'&&hasRun(x)&&!anBusy[x.row])analyzeDay(x);
   }catch(e){b.disabled=false;b.textContent='Запази';fbMsg='Не се записа: '+errText(e,GS);render()}}
+let sil=[];
+function silLine(x){const k=dmy(x.date),r=(sil||[]).filter(s=>String(s[0]||'')===k);if(!r.length)return '';
+  return r.map(s=>`<details class="an"><summary><b style="display:inline">💪 Силова</b> · ${esc(s[1]||'')}${s[2]?' · '+esc(s[2])+' мин':''}</summary>${esc(String(s[3]||'').split(' · ').join('\n'))}${s[4]?'\n\n'+esc(s[4]):''}</details>`).join('')}
 // ---------- day-card touches ----------
 const typeColor=d=>/^Почивка/.test(d)?'transparent':/^(Бърза|Тест|Състезание)/.test(d)?'#d62d20':/^Баири/.test(d)?'#c77700':/^Равно темпо/.test(d)?'#e8875c':/^(Дълго|Backyard)/.test(d)?'#2f6db5':/^Средно дълго/.test(d)?'#4f86c6':'#8a8f98';
 function doneBadge(x){
@@ -1061,7 +1065,7 @@ function dayCard(x){
   <div class="nums">${num(x.G)?`<span>План <b>${esc(x.G)} км</b></span>`:''}${num(x.H)?`<span>D+ <b>${esc(x.H)} м</b></span>`:''}${real?`<span>Реално <b>${esc(x.I)} км</b>${num(x.J)?' / <b>'+esc(x.J)+' м</b>':''}</span>`:''}</div>
   ${x.K?`<div class="note">${esc(x.K)}</div>`:''}
   ${anBusy[x.row]?`<div class="an"><b>Анализ</b>Анализирам бягането…</div>`:x.L?`<div class="an"><b>Анализ</b>${esc(x.L)}</div>`:''}
-  ${stravaLine(x)}
+  ${stravaLine(x)}${silLine(x)}
   ${corosLine(x)}
   ${ed||`<div class="acts"><button data-ed="${x.row}">Промени</button>${(sampleFn?hasRun(x):(window.__GAS__&&x.date<=today&&!/^Почивка/.test(x.D)))?`<button data-an="${x.row}">${x.L?'Анализирай отново':'Анализ'}</button>`:''}${window.__GAS__&&x.date.getDay()===0&&x.date<=today?`<button data-rep="1">Седмичен анализ</button>`:''}${window.__GAS__&&x.date>=today&&!/^Почивка|^Състезание/.test(x.D)&&!/пътека/i.test(x.E)?`<button data-tm="${x.row}">На пътека</button>`:''}${window.__GAS__&&x.date>=today&&tmBackup(x)?`<button data-untm="${x.row}">↩ Върни навън</button>`:''}${x.date>=today&&!/^Почивка/.test(x.D)?`<button data-sync="${x.row}">Към COROS</button>`:''}</div><div class="msg" id="m${x.row}" hidden></div>`}
   </article>`;
