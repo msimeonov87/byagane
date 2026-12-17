@@ -207,5 +207,7 @@ async function load(){
     return `<tr class="${live&&c===nx?'next':''}"><td>${c.n}${sub}</td><td class="n dsk">${km1(c.k)}</td><td class="n dsk">${pl}</td><td class="n">${live||(started&&!(RACE.isTest&&!RACE.start))?cdp(start+c.p*1000):''}</td><td class="n"></td></tr>`}).join('');
   drawMap(j,cps,kmNow,live);drawProfile(live?kmNow/scale:0,cps);if(live&&j.last&&j.last.lat)weather([j.last.lat,j.last.lng]);
 }
-load();if(!DEMO)setInterval(load,10000);
+load();if(!DEMO){setInterval(load,10000);
+  // когато телефонът заспи или си на друго приложение, браузърът спира страницата – щом се върнеш, обновява веднага
+  const wake=()=>{if(document.visibilityState==='visible')load()};document.addEventListener('visibilitychange',wake);window.addEventListener('pageshow',wake);window.addEventListener('focus',wake)}
 </script></body></html>
