@@ -387,7 +387,10 @@ async function analyzeLocal(x){
   if(tm)L.push('Време: на закрито – времето навън не влияе на оценката.');
   if(WX){const f=v=>String(Math.round(v)).replace('-','−');
     L.push('Време: '+f(WX.t)+'°C (усеща се '+f(WX.fl)+'°C), вятър '+Math.round(WX.wi)+' км/ч (пориви до '+Math.round(WX.gu)+')'+(WX.sn>0.1?', сняг '+WX.sn.toFixed(1).replace('.',',')+' см':'')+(WX.pr>0.2?', валежи '+WX.pr.toFixed(1).replace('.',',')+' мм':', без валежи')+', влажност '+Math.round(WX.hu)+'%.'+(WX.pen>=5?' Условията струват около '+WX.pen+' сек/км ('+WX.why.join(', ')+').':''));}
-  if(x.K&&/(сняг|дъжд|вятър|лед|кал|болк|болен|настин|умор)/i.test(x.K))L.push('Твоя бележка: '+x.K.slice(0,200)+'.');
+  const post=(String(x.K||'').match(/След бягането \([^)]*\):\s*(.*)$/)||[])[1]||'';
+  const bad=!!post&&/(лед|сняг|кал|ходих|вървях|спрях|спирах|часовник|gps|сигнал|болк|стомах|паднах|спънах|пързал|хлъзг)/i.test(post);
+  if(post)L.push('След бягането: '+post+'.');
+  else if(x.K&&/(сняг|дъжд|вятър|лед|кал|болк|болен|настин|умор)/i.test(x.K))L.push('Твоя бележка: '+x.K.slice(0,200)+'.');
   // 2) По части
   let parts=[];
   if(km.length>=6){
@@ -402,20 +405,27 @@ async function analyzeLocal(x){
     if(downs.length)t2+='; спускания ('+downs.length+' км) '+pace(avgOf(downs,'avgPace'));
     L.push(t2+'.');
   }
+  const hill=/^Баири/.test(type),isUp=l=>(l.elevGain||0)>(l.totalDescent||0)+5,isDn=l=>(l.totalDescent||0)>(l.elevGain||0)+5;
+  const hUp=hill?man.filter(l=>l.avgPace&&l.time>45&&isUp(l)):[],hDn=hill?man.filter(l=>l.avgPace&&l.time>45&&isDn(l)):[];
   if(structured&&man.length>=3){
-    const reps=man.filter(l=>l.avgPace&&l.time>45);
-    L.push('Лапове: '+reps.slice(0,16).map((l,i)=>(i+1)+'. '+pace(l.avgPace)+(l.avgHr?' ('+l.avgHr+')':'')).join(', ')+'.');
+    if(hill&&hUp.length){const f=a=>a.map(l=>pace(l.avgPace)+(l.avgHr?' ('+l.avgHr+')':'')).join(', ');L.push('Нагоре ('+hUp.length+'): '+f(hUp)+(hDn.length?'. Надолу ('+hDn.length+'): '+f(hDn):'')+'.')}
+    else{const reps=man.filter(l=>l.avgPace&&l.time>45);
+    L.push('Лапове: '+reps.slice(0,16).map((l,i)=>(i+1)+'. '+pace(l.avgPace)+(l.avgHr?' ('+l.avgHr+')':'')).join(', ')+'.')}
   }
   // 3) Оценка
   const ev=[];let fatigue=0,tooFast=false;
   const G=num(x.G);if(G>0){const r=R.tot/G;ev.push(r<0.9?'съкратено ('+Math.round(r*100)+'% от '+x.G+' км)':r>1.1?'по-дълго от плана ('+x.G+' км)':'обемът е по план')}
-  if(!structured&&z&&avgP){const cmp=/по равно/.test(x.F)&&gap?gap:avgP;
+  if(bad)ev.push('темпото днес не е мярка ('+post.slice(0,90)+(post.length>90?'…':'')+') – оценката е по пулса и усилието');
+  if(!bad&&!structured&&z&&avgP){const cmp=/по равно/.test(x.F)&&gap?gap:avgP;
     const pen=WX?WX.pen:0,adj=cmp-pen;
     if(cmp<z.lo-5){ev.push('по-бързо от зоната '+z.t+' с ~'+(z.lo-cmp)+' сек/км'+(pen>=5?' – въпреки времето, т.е. усилието е било доста високо':''));tooFast=true;if(pen>=5)fatigue++}
     else if(cmp>z.hi+10)ev.push(adj<=z.hi+10&&pen>=5?'по-бавно от зоната '+z.t+', но след корекция за времето (~'+pen+' сек/км) усилието е било в зоната – напълно нормално':'по-бавно от зоната '+z.t+(up>150?' – нормално при този D+':''));
     else if(pen>=8){if(hr&&hr<0.9*LTHR)ev.push('темпото е в зоната '+z.t+' въпреки условията, а пулсът ('+hr+') остава умерен – отлична форма');else{ev.push('темпото е в зоната '+z.t+', но при тези условия това означава усилие над планираното (≈ '+pace(adj)+' при нормално време)');tooFast=true}}
     else ev.push('темпото е в зоната '+z.t)}
-  if(structured&&z&&man.length>=3){const reps=man.filter(l=>l.avgPace&&l.time>45&&l.avgPace<=z.hi+25),ok=reps.filter(l=>l.avgPace>=z.lo-5&&l.avgPace<=z.hi+5).length;
+  if(hill&&hUp.length){const hU=Math.round(avgOf(hUp,'avgHr')||0);
+    if(bad)ev.push('нагоре пулс ~'+hU+(hDn.length?', надолу ~'+Math.round(avgOf(hDn,'avgHr')||0):'')+' – по него се вижда дали усилието е било правилното');
+    else if(z){const ok=hUp.filter(l=>l.avgPace>=z.lo-5&&l.avgPace<=z.hi+5).length;ev.push(ok+' от '+hUp.length+' изкачвания в '+z.t+(ok<hUp.length?(hUp.some(l=>l.avgPace<z.lo-5)?' (някои по-бързо)':' (някои по-бавно)'):'')+(hU?', пулс нагоре ~'+hU:''))}}
+  else if(!bad&&structured&&z&&man.length>=3){const reps=man.filter(l=>l.avgPace&&l.time>45&&l.avgPace<=z.hi+25),ok=reps.filter(l=>l.avgPace>=z.lo-5&&l.avgPace<=z.hi+5).length;
     if(reps.length)ev.push(ok+' от '+reps.length+' работни части в '+z.t+(ok<reps.length?(reps.some(l=>l.avgPace<z.lo-5)?' (някои по-бързо – пести силите)':' (някои по-бавно)'):''))}
   if(parts.length===3&&parts[0].h&&parts[2].h){
     const p1=parts[0].g||parts[0].p,p3=parts[2].g||parts[2].p,dec=((parts[2].h*p3)/(parts[0].h*p1)-1)*100;
