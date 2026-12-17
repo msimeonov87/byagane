@@ -229,10 +229,10 @@ async function howAmI(){
   const [h,sl,rh]=await Promise.all([
     call(CO,'querySleepHrv',{startDate:d,endDate:d},{cache:false}).then(txt),
     call(CO,'querySleepOverview',{startDate:d,endDate:d},{cache:false}).then(txt),
-    call(CO,'queryRestingHeartRate',{days:30},{cache:false}).then(txt)]);
+    call(CO,'queryDailyHealthData',{metrics:'heartRate',days:30},{cache:false}).then(txt)]);
   const hrv=+(h.match(/HRV Avg:\s*(\d+)/)||[])[1]||null, rg=h.match(/Normal Range:\s*(\d+)\s*-\s*(\d+)/);
   const sm=sl.match(/Main Sleep \(asleep\):\s*(\d+)h\s*(\d+)\s*min/), sc=+(sl.match(/Sleep Score:\s*(\d+)/)||[])[1]||null;
-  const rv=[...rh.matchAll(/(\d{4}-\d\d-\d\d):\s*(\d+)\s*bpm/g)].map(m=>({d:m[1],v:+m[2]}));
+  const rv=rh.split(/\n(?=--- \d{8} ---)/).map(b=>{const d=b.match(/--- (\d{4})(\d\d)(\d\d) ---/),v=(b.match(/Test RHR:\s*(\d+)/)||[])[1];return d&&v?{d:d[1]+'-'+d[2]+'-'+d[3],v:+v}:null}).filter(Boolean);
   const rToday=(rv.find(x=>x.d===iso(today))||{}).v||null, avg=rv.length?Math.round(rv.reduce((a,x)=>a+x.v,0)/rv.length):null;
   if(!hrv&&!sm)throw{code:'nodata'};
   const sleep=sm?sm[1]+':'+String(sm[2]).padStart(2,'0'):'';
@@ -542,7 +542,7 @@ async function autoAnalyze(){
 }
 async function loadFitness(){
   try{
-    const t=txt(await call(CO,'queryFitnessAssessmentOverview',{},{cache:{staleTime:36e5,gcTime:36e5}}));
+    const t=txt(await call(CO,'queryEvoLab',{section:'overview'},{cache:{staleTime:36e5,gcTime:36e5}}));
     const g=re=>(t.match(re)||[])[1]||'';
     fit={vo2:g(/VO2max:\s*(\d+)/),lvl:g(/Running Level:\s*(\d+)/),thr:g(/Threshold Pace:\s*([\d:]+)/),k5:g(/5 km Prediction:\s*([\d:]+)/),k10:g(/10 km Prediction:\s*([\d:]+)/),hm:g(/Half Marathon Prediction:\s*([\d:]+)/),m:g(/\nMarathon Prediction:\s*([\d:]+)/)};
     if(!fit.vo2){fit=null;return}
