@@ -846,6 +846,20 @@ async function saveLt(){
   catch(e){ltMsg='Не се записа: '+errText(e,GS);render()}}
 function ltRefresh(){const r=(raceRoutes||[]).find(x=>String((x||[])[0]||'')===String(lt.name).trim()),D=num(lt.dist)||(r?num(r[1]):0),T=tsec(lt.target);
   for(const e of view.querySelectorAll('[data-ltt]')){const c=lt.cps[+e.dataset.ltt],k=c?num(c.km):0;e.textContent=D&&T&&k>0?tfmt(Math.round(T*Math.min(k,D)/D)):'—'}}
+// ---------- след „Изтегли бягането“: всичко наред ли беше? ----------
+let fbAsk=false,fbOpen=false,fbMsg='';
+function fbHtml(){const x=plan.find(p=>+p.date===+today);
+  if(!x||!fbAsk)return fbMsg?`<div class="msg good" style="margin-top:8px">${esc(fbMsg)}</div>`:'';
+  return `<div class="msg" style="margin-top:8px"><b>Всичко наред ли беше на бягането?</b>${fbOpen?`<textarea id="fbt" placeholder="напр. часовникът спря, загубих GPS, стомах, болка в коляното, лед по пътя…" style="margin-top:8px;width:100%"></textarea><div class="acts"><button class="pri" data-fbsave="${x.row}">Запази</button><button data-fbno="1">Откажи</button></div>`:`<div class="acts"><button data-fbok="1">✓ Да, всичко беше наред</button><button data-fbbad="1">✗ Не, имаше проблем</button></div>`}</div>`}
+async function fbSave(row,b){const x=plan.find(p=>p.row===row),t=String((document.getElementById('fbt')||{}).value||'').trim();if(!x)return;
+  if(!t){fbMsg='';fbOpen=true;render();return}
+  b.disabled=true;b.textContent='Записвам…';
+  try{const cur=String(vals(await call(GS,'get_values',{spreadsheetId:SID,range:'План!K'+row},{cache:false}))?.[0]?.[0]||'');
+    const nv=(cur?cur+' · ':'')+'След бягането ('+dm(today)+'): '+t.replace(/\s+/g,' ');
+    await call(GS,'update_values',{spreadsheetId:SID,range:'План!K'+row,values:[[/^[=+]/.test(nv)?"'"+nv:nv]]},{cache:false});
+    x.K=nv;fbAsk=false;fbOpen=false;fbMsg='Записано в бележката за деня. Анализът го взема предвид.';render();
+    if(typeof analyzeDay==='function'&&hasRun(x)&&!anBusy[x.row])analyzeDay(x);
+  }catch(e){b.disabled=false;b.textContent='Запази';fbMsg='Не се записа: '+errText(e,GS);render()}}
 // ---------- day-card touches ----------
 const typeColor=d=>/^Почивка/.test(d)?'transparent':/^(Бърза|Тест|Състезание)/.test(d)?'#d62d20':/^Баири/.test(d)?'#c77700':/^Равно темпо/.test(d)?'#e8875c':/^(Дълго|Backyard)/.test(d)?'#2f6db5':/^Средно дълго/.test(d)?'#4f86c6':'#8a8f98';
 function doneBadge(x){
@@ -1067,7 +1081,7 @@ function renderPlan(){
   ${wkMsg?`<div class="msg">${esc(wkMsg)}</div>`:''}
   ${anErr?`<div class="msg err">${esc(anErr)}</div>`:''}
   ${stravaErr?`<div class="msg err">${esc(stravaErr)}</div>`:''}
-  ${days.some(x=>+x.date===+today)?`<h2 class="sec">Днес</h2>${window.__GAS__?'<button class="pri" data-pull="1" style="display:block;width:100%;margin:0 0 10px">⟳ Изтегли бягането от Strava</button>':''}${heroHtml()}${fitMsg?`<div class="msg good">${esc(fitMsg)}</div>`:''}${dayCard(days.find(x=>+x.date===+today))}<h2 class="sec">Седмицата</h2>${days.filter(x=>+x.date!==+today).map(dayCard).join('')}`:days.map(dayCard).join('')}`;
+  ${days.some(x=>+x.date===+today)?`<h2 class="sec">Днес</h2>${window.__GAS__?'<button class="pri" data-pull="1" style="display:block;width:100%;margin:0 0 10px">⟳ Изтегли бягането от Strava</button>':''}${fbHtml()}${heroHtml()}${fitMsg?`<div class="msg good">${esc(fitMsg)}</div>`:''}${dayCard(days.find(x=>+x.date===+today))}<h2 class="sec">Седмицата</h2>${days.filter(x=>+x.date!==+today).map(dayCard).join('')}`:days.map(dayCard).join('')}`;
 }
 function renderSeason(){
   if(!season){view.innerHTML='<div class="state">Зареждам „Сезон“…</div>';return}
@@ -1236,6 +1250,10 @@ view.addEventListener('click',async e=>{
   if(b.dataset.ltsave){await saveLt();return}
   if(b.dataset.ltgpx){const f=document.getElementById('ltgpxf');if(f)f.click();return}
   if(b.dataset.ltcopy){try{await navigator.clipboard.writeText(b.dataset.ltcopy);ltMsg='Връзката е копирана.'}catch(e){ltMsg=b.dataset.ltcopy}render();return}
+  if(b.dataset.fbok){fbAsk=false;fbOpen=false;fbMsg='Супер, радвам се!';render();return}
+  if(b.dataset.fbbad){fbOpen=true;fbMsg='';render();const t=document.getElementById('fbt');if(t)t.focus();return}
+  if(b.dataset.fbno){fbAsk=false;fbOpen=false;render();return}
+  if(b.dataset.fbsave){await fbSave(+b.dataset.fbsave,b);return}
   if(b.dataset.open){window.open(b.dataset.open,'_blank','noopener');return}
   if(b.dataset.copy){try{await navigator.clipboard.writeText(b.dataset.copy);gpxMsg='Връзката е копирана.'}catch(e){gpxMsg=b.dataset.copy}render();return}
   if(b.dataset.gpx){const f=document.getElementById('gpxf');if(f)f.click();return}
@@ -1263,7 +1281,7 @@ view.addEventListener('click',async e=>{
     render()}
   else if(b.id==='syncwk'){b.disabled=true;b.textContent='Синхронизирам…';wkMsg='';try{await syncWeek()}catch(err){wkMsg=errText(err,CO)}render()}
   else if(b.id==='pullrun'||b.dataset.pull){b.disabled=true;b.textContent='Тегля от Strava…';
-    try{const r=await call('App','syncNow',{});wkMsg=(r&&r.added>0?'Изтеглени нови активности: '+r.added+'.':'Няма нови активности в Strava.')+(r&&r.races&&r.races!=='ok'?' Състезанията не се обновиха: '+r.races:'');}
+    try{const r=await call('App','syncNow',{});fbAsk=true;fbOpen=false;fbMsg='';wkMsg=(r&&r.added>0?'Изтеглени нови активности: '+r.added+'.':'Няма нови активности в Strava.')+(r&&r.races&&r.races!=='ok'?' Състезанията не се обновиха: '+r.races:'');}
     catch(e){wkMsg='Не успях да изтегля: '+(e&&e.message||e);}
     season=null;recov=null;sheetList=null;coros={};strava={};weeks=null;fcast=null;hist=null;checks=null;start(true)}
   else if(b.id==='reload'||b.id==='retry'){season=null;recov=null;sheetList=null;coros={};strava={};weeks=null;fcast=null;hist=null;checks=null;start(true)}
