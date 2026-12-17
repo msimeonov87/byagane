@@ -1295,7 +1295,7 @@ view.addEventListener('click',async e=>{
     render()}
   else if(b.id==='syncwk'){b.disabled=true;b.textContent='Синхронизирам…';wkMsg='';try{await syncWeek()}catch(err){wkMsg=errText(err,CO)}render()}
   else if(b.id==='pullrun'||b.dataset.pull){b.disabled=true;b.textContent='Тегля от Strava…';
-    try{const r=await call('App','syncNow',{});fbAsk=true;fbOpen=false;fbMsg='';wkMsg=(r&&r.added>0?'Изтеглени нови активности: '+r.added+'.':'Няма нови активности в Strava.')+(r&&r.races&&r.races!=='ok'?' Състезанията не се обновиха: '+r.races:'');}
+    try{const r=await call('App','syncNow',{});fbAsk=true;fbOpen=false;fbMsg='';wkMsg=(r&&r.added>0?'Изтеглени нови бягания: '+r.added+'.':'Няма нови бягания в Strava.')+(r&&r.strength>0?' Силови: '+r.strength+' (в лист „Силова“).':'')+(r&&r.races&&r.races!=='ok'?' Състезанията не се обновиха: '+r.races:'');}
     catch(e){wkMsg='Не успях да изтегля: '+(e&&e.message||e);}
     season=null;recov=null;sheetList=null;coros={};strava={};weeks=null;fcast=null;hist=null;checks=null;start(true)}
   else if(b.id==='reload'||b.id==='retry'){season=null;recov=null;sheetList=null;coros={};strava={};weeks=null;fcast=null;hist=null;checks=null;start(true)}
