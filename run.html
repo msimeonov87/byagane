@@ -149,6 +149,7 @@ async function load(){
     document.getElementById('sub').textContent='Мишо · пробно състезание'+(RACE.trackKm?' · '+km1(RACE.trackKm)+' км':'')}
   // следата: идват само точките след SINCE; последните 30 мин се презаписват всеки път (COROS още ги слива)
   TRACK=TRACK.filter(p=>p[2]<=SINCE).concat((j.track||[]).filter(p=>p[2]>SINCE));
+  {const s0=j.detail&&j.detail.startMs?Math.floor(j.detail.startMs/1000)-120:0;if(s0&&!DEMO)TRACK=TRACK.filter(p=>p[2]>=s0)} // само точките от текущото бягане (не и от предишно)
   if(TRACK.length)SINCE=Math.max(0,TRACK[TRACK.length-1][2]-1800);
   // след прекъсване на покритието (>25 мин без нови данни) – при следващото обновяване изтегля цялата следа наново, за да се попълни и дупката
   {const lt=j.last&&j.last.t||0;if(lt&&LASTT&&lt-LASTT>1500)REFILL=true;if(lt)LASTT=lt;if(REFILL&&!DEMO){REFILL=false;SINCE=0;TRACK=[]}}
@@ -156,9 +157,10 @@ async function load(){
   const start=(TEST||(RACE.isTest&&!RACE.start))&&j.detail&&j.detail.startMs?j.detail.startMs:RACE.start;
   const kmW=j.detail&&j.detail.km!=null?j.detail.km:0, kmG=j.gpsKm||0;
   const f=kmG>0.05&&kmW>0?Math.min(1.03,Math.max(0.97,kmW/kmG)):1; // часовник/GPS – малка корекция, за да съвпадат с часовника
-  const kmNow=kmG?kmG*f:kmW; // GPS км се обновяват на 15 сек, коригирани към км на часовника
+  const kmNow=kmW>0.05&&(!kmG||Math.abs(kmG-kmW)/kmW>0.08)?kmW:(kmG?kmG*f:kmW); // GPS км се обновяват на 15 сек, коригирани към км на часовника
   const tNow=j.last&&j.last.t?j.last.t*1000:(j.updated?j.updated*1000:NOW());
-  let live=j.status===1&&kmNow>0&&(TEST||!RACE.start||tNow>=RACE.start-3600e3), started=NOW()>=start;
+  const ended=!DEMO&&j.detail&&String(j.detail.status)==='4'; // 4 = бягането е спряно на часовника
+  let live=j.status===1&&!ended&&kmNow>0&&(TEST||!RACE.start||tNow>=RACE.start-3600e3), started=NOW()>=start;
   if(RACE.isTest&&!RACE.start&&live&&NOW()-tNow>3600e3)live=false; // старо проследяване – още не е тръгнал на теста
   // (напр. проба) не се брои
   if(RUN){
