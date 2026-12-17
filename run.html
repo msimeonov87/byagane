@@ -95,8 +95,9 @@ function drawProfile(kmOff,cps){const el=document.getElementById('prof');if(!el)
   el.innerHTML=`<h2 style="margin:8px 0 4px">Профил на трасето</h2><p class="mute" style="margin:0 0 4px">${kmOff>0?'Сега на около '+Math.round(eAt)+' м надм. височина · ':''}изкачване общо ≈ ${Math.round(up/10)*10} м</p><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Профил на трасето">${g}</svg>`}
 function curPace(){ // моментен пейс: последните ~2 мин от GPS следата (сек/км)
   if(DEMO)return DEMO_CP;if(TRACK.length<2)return null;const lt=TRACK[TRACK.length-1][2];let d=0,i=TRACK.length-1;
-  for(;i>0&&lt-TRACK[i-1][2]<=120;i--)d+=hav(TRACK[i-1],TRACK[i]);
+  for(;i>0&&lt-TRACK[i-1][2]<=60;i--)d+=hav(TRACK[i-1],TRACK[i]);
   const dt=lt-TRACK[i][2];return d>40&&dt>=30?dt/(d/1000):null}
+const nowPace=()=>{const c=DEMO?DEMO_CP:curPace();return c&&c<=900?pfmt(c)+' мин/км':'спрял'}; // по-бавно от 15:00/км = стои или ходи
 const km1=k=>k.toFixed(k<10?2:1).replace('.',',');
 let map,mk,line,mkHalo,lineCase,doneCase;
 function planSec(plan,k){ // секунди от старта до км k по плана
@@ -175,7 +176,7 @@ async function load(){
     if(!has)h='<div class="big">Още няма бягане</div><div class="mute">Щом Мишо пусне live track на часовника, тук ще се появи къде е.</div>';
     else h=`<div class="row"><div><div class="mute">Пробягани</div><div class="big">${km1(km)} км</div></div>
       <div><div class="mute">${live?'Време от старта':'Време'}</div><div class="big ${live&&st?'clk':''}" ${live&&st?`data-from="${st}"`:''}>${live&&st?hms((NOW()-st)/1000):hms(sec)}</div></div>
-      <div><div class="mute">Среден пейс</div><div class="big">${pace}</div><div class="mute">мин/км${live?' · сега '+pfmt(curPace()):''}</div></div></div>
+      <div><div class="mute">Среден пейс</div><div class="big">${pace}</div><div class="mute">мин/км${live?' · сега '+nowPace():''}</div></div></div>
       ${live?stillHtml([],0):''}${live?`<p class="ex" id="wx">${WX.h}</p>`:''}
       <p class="mute" style="margin:8px 0 0">${live?'На живо · обновено в '+fmtT(tNow)+(age>20?' – <span class="late">няма нови данни от '+Math.round(age)+' мин (може да е без покритие)</span>':''):'Бягането приключи'+(st?' · старт '+fmtD(st):'')}</p>`;
     document.getElementById('now').innerHTML=h;drawMap(j,[],kmNow,live);if(live&&j.last&&j.last.lat)weather([j.last.lat,j.last.lng]);return}
@@ -192,7 +193,7 @@ async function load(){
     <div><div class="mute">Спрямо плана</div><div class="big ${d>0?'late':'ok'}">${sg(d)}</div><div class="mute">${d>0?'зад плана':'пред плана'} (на последния пункт: ${lastCp?sg((lastCp.pt-start)/1000-lastCp.p):'—'})</div></div></div>
     <div class="bar"><i style="width:${Math.min(100,kmNow/RACE.trackKm*100)}%"></i></div>
     ${stillHtml(cps,kmNow/scale)}
-    <p style="margin:10px 0 0">Среден пейс <b>${kmNow>0.1?pfmt(elapsed/kmNow):'—'}</b> мин/км · сега <b>${pfmt(curPace())}</b> мин/км</p>
+    <p style="margin:10px 0 0">Среден пейс <b>${kmNow>0.1?pfmt(elapsed/kmNow):'—'}</b> мин/км · сега <b>${nowPace()}</b></p>
     ${plan&&plan.total?`<p style="margin:12px 0 0">Финал по план за <b>${hms(plan.total)}</b>: <b class="big" style="font-size:22px">${cdp(start+plan.total*1000)}</b> <span class="mute">· по сегашното темпо ще е за ${hm(plan.total*ratio)}</span></p>`:''}
     ${nx?`<p style="margin:8px 0 0">Следващ пункт: <b>${nx.n}</b> (${km1(nx.k)} км) – по план за ${hms(nx.p)}: <b class="big" style="font-size:22px">${cdp(start+nx.p*1000)}</b></p>`:'<p><b>Финиширал!</b></p>'}
     <p class="ex" id="wx">${WX.h}</p>
