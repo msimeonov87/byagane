@@ -1296,7 +1296,13 @@ view.addEventListener('click',async e=>{
   else if(b.id==='syncwk'){b.disabled=true;b.textContent='Синхронизирам…';wkMsg='';try{await syncWeek()}catch(err){wkMsg=errText(err,CO)}render()}
   else if(b.id==='pullrun'||b.dataset.pull){b.disabled=true;b.textContent='Тегля от Strava…';
     try{const r=await call('App','syncNow',{});fbAsk=true;fbOpen=false;fbMsg='';wkMsg=(r&&r.added>0?'Изтеглени нови бягания: '+r.added+'.':'Няма нови бягания в Strava.')+(r&&r.strength>0?' Силови: '+r.strength+' (в лист „Силова“).':'')+(r&&r.races&&r.races!=='ok'?' Състезанията не се обновиха: '+r.races:'');}
-    catch(e){wkMsg='Не успях да изтегля: '+(e&&e.message||e);}
+    catch(e){
+      // Сървърът често довършва записа, дори връзката да прекъсне – проверявам таблицата.
+      let ok=false;
+      try{await new Promise(r=>setTimeout(r,2500));const d=today,dd=String(d.getDate()).padStart(2,'0')+'.'+String(d.getMonth()+1).padStart(2,'0')+'.'+d.getFullYear();
+        const col=vals(await call(GS,'get_values',{spreadsheetId:SID,range:'Strava!A1:A5000'},{cache:false}));ok=col.some(r=>r[0]===dd)}catch(_){}
+      if(ok){fbAsk=true;fbOpen=false;fbMsg='';wkMsg='Днешното бягане е в таблицата (връзката прекъсна, но записът мина).'}
+      else wkMsg='Не успях да изтегля: '+(e&&e.message||e)+' Опитай пак след минута.';}
     season=null;recov=null;sheetList=null;coros={};strava={};weeks=null;fcast=null;hist=null;checks=null;start(true)}
   else if(b.id==='reload'||b.id==='retry'){season=null;recov=null;sheetList=null;coros={};strava={};weeks=null;fcast=null;hist=null;checks=null;start(true)}
   else if(b.dataset.ed){editing=+b.dataset.ed;render();document.getElementById('d'+editing)?.scrollIntoView({block:'start'})}
