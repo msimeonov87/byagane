@@ -73,11 +73,11 @@ async function weather(ll){if(!ll)return;if(Date.now()-WX.at<600e3&&WX.ll&&hav(W
     const e=document.getElementById('wx');if(e)e.innerHTML=WX.h}catch(e){WX.at=0}}
 // ── профил на трасето: височини по маршрута (Open-Meteo), жълто = изминато ──
 let ELEV=null,elevBusy=false;
-async function loadElev(){if(ELEV||elevBusy||!ROUTE)return;elevBusy=true;const key='elev_'+RACE.sheet+'_'+Math.round(ROUTE.len*10);
+async function loadElev(){if(ELEV||elevBusy||!ROUTE)return;elevBusy=true;const key='elev2_'+RACE.sheet+'_'+Math.round(ROUTE.len*10)+'_'+ROUTE.pts.length;
   try{const c=JSON.parse(localStorage.getItem(key)||'null');if(c){ELEV=c;return}}catch(e){}
   const N=200,pts=[];for(let i=0;i<=N;i++)pts.push(routeAt(ROUTE.len*i/N));
   try{const out=[];for(let i=0;i<pts.length;i+=100){const ch=pts.slice(i,i+100);const r=await (await fetch('https://api.open-meteo.com/v1/elevation?latitude='+ch.map(p=>p[0].toFixed(5)).join(',')+'&longitude='+ch.map(p=>p[1].toFixed(5)).join(','))).json();out.push(...r.elevation)}
-    ELEV=out.map((e,i)=>[RACE.officialKm*i/N,e]);try{localStorage.setItem(key,JSON.stringify(ELEV))}catch(e){}}catch(e){}finally{elevBusy=false}}
+    ELEV=out.map((e,i)=>[RACE.officialKm*i/N,e]);if(ROUTE.pts.length>2)try{localStorage.setItem(key,JSON.stringify(ELEV))}catch(e){}}catch(e){}finally{elevBusy=false}}
 function drawProfile(kmOff,cps){const el=document.getElementById('prof');if(!el)return;if(!ROUTE||RUN||TEST){el.innerHTML='';return}
   if(!ELEV){el.innerHTML='';loadElev().then(()=>{if(ELEV)drawProfile(kmOff,cps)});return}
   const W=Math.max(320,Math.round(el.clientWidth||1000)),H=W<600?170:190,pl=40,pr=8,pt=12,pb=24,K=RACE.officialKm,es=ELEV.map(e=>e[1]),mn=Math.floor(Math.min(...es)/20)*20,mx=Math.ceil(Math.max(...es)/20)*20+20;

@@ -723,7 +723,7 @@ let raceTab='over';
 let raceRoutes=null,gpxMsg='';
 function gHav(a,b){const r=Math.PI/180,dla=(b[0]-a[0])*r,dlo=(b[1]-a[1])*r,h=Math.sin(dla/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dlo/2)**2;return 12742000*Math.asin(Math.sqrt(h))}
 function gSimp(pts,eps){if(pts.length<3)return pts.slice();const k=111320*Math.cos(pts[0][0]*Math.PI/180),P=pts.map(p=>[p[1]*k,p[0]*110540]),keep=new Array(pts.length).fill(false);keep[0]=keep[pts.length-1]=true;const st=[[0,pts.length-1]];
-  while(st.length){const [i,j]=st.pop(),[ax,ay]=P[i],[bx,by]=P[j],dx=bx-ax,dy=by-ay,L=Math.hypot(dx,dy)||1e-9;let m=-1,md=0;for(let q=i+1;q<j;q++){const d=Math.abs(dy*(P[q][0]-ax)-dx*(P[q][1]-ay))/L;if(d>md){md=d;m=q}}if(md>eps&&m>0){keep[m]=true;st.push([i,m],[m,j])}}
+  while(st.length){const [i,j]=st.pop(),[ax,ay]=P[i],[bx,by]=P[j],dx=bx-ax,dy=by-ay,L=Math.hypot(dx,dy)||1e-9;let m=-1,md=0;for(let q=i+1;q<j;q++){const d=L<1?Math.hypot(P[q][0]-ax,P[q][1]-ay):Math.abs(dy*(P[q][0]-ax)-dx*(P[q][1]-ay))/L;if(d>md){md=d;m=q}}if(md>eps&&m>0){keep[m]=true;st.push([i,m],[m,j])}}
   return pts.filter((_,q)=>keep[q])}
 function gEnc(pts){let out='',pa=0,pb=0;const e=v=>{v=v<0?~(v<<1):(v<<1);let s='';while(v>=32){s+=String.fromCharCode((32|(v&31))+63);v>>=5}return s+String.fromCharCode(v+63)};for(const [la,lo] of pts){const a=Math.round(la*1e5),b=Math.round(lo*1e5);out+=e(a-pa)+e(b-pb);pa=a;pb=b}return out}
 async function uploadRoute(race,file){
