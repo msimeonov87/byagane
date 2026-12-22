@@ -23,7 +23,7 @@ tr.done td{color:var(--mute)}tr.next td{background:#fff4e5;font-weight:600}
 .bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:#ffd60a;box-shadow:inset 0 0 0 1px rgba(58,48,0,.35)}
 .mob{display:none;font-size:12px;color:var(--mute);font-weight:400}
 @media(max-width:600px){main{padding:10px}h1{font-size:18px}.card{padding:10px;margin:8px 0}.row{gap:6px;flex-wrap:nowrap}.row>div{min-width:0}.big{font-size:21px}.card .mute{font-size:12px}.card p{font-size:14px}#map{height:max(72vh,420px);margin:8px 0 8px calc(50% - 50vw + 4px);width:calc(100vw - 8px)}table{font-size:14px}td{padding:6px 3px}.dsk{display:none}.mob{display:block}}
-.leaflet-tile-container img.leaflet-tile{width:256.6px!important;height:256.6px!important}.maphint{background:rgba(255,255,255,.9);padding:4px 8px;border-radius:6px;font-size:13px;color:#333;box-shadow:0 1px 3px rgba(0,0,0,.2)}#note summary{cursor:pointer;color:#1e6fd9}#note details[open] summary{margin-bottom:6px}</style></head><body><main>
+.leaflet-tile-container img.leaflet-tile{width:256.6px!important;height:256.6px!important}.maphint{background:rgba(255,255,255,.9);padding:4px 8px;border-radius:6px;font-size:13px;color:#333;box-shadow:0 1px 3px rgba(0,0,0,.2)}#note summary{cursor:pointer;color:#1e6fd9}#note details[open] summary{margin-bottom:6px}#prof svg{touch-action:pan-y;cursor:ew-resize;user-select:none;-webkit-user-select:none}</style></head><body><main>
 <h1 id="title">Ultrabalaton</h1>
 <p class="mute" id="sub">Мишо · 206,6 км около Балатон</p>
 <div class="card" id="now"><span class="mute">Зареждам…</span></div>
@@ -94,7 +94,17 @@ function drawProfile(kmOff,cps){const el=document.getElementById('prof');if(!el)
   for(const c of cps||[])g+=`<line x1="${X(c.k)}" x2="${X(c.k)}" y1="${H-pb}" y2="${H-pb+5}" stroke="${c.pt?'#1a7f37':'#1d1d1b'}" stroke-width="2"><title>${c.n} · ${km1(c.k)} км</title></line>`;
   for(let k=0;k<=K;k+=K>100?(W<600?50:25):10)g+=`<text x="${X(k)}" y="${H-4}" text-anchor="middle" font-size="12" fill="#6b6b66">${k}</text>`;
   if(kmOff>0)g+=`<circle cx="${X(kx)}" cy="${Y(eAt)}" r="7" fill="#ffd60a" stroke="#1d1d1b" stroke-width="2.5"/>`;
-  el.innerHTML=`<h2 style="margin:8px 0 4px">Профил на трасето</h2><p class="mute" style="margin:0 0 4px">${kmOff>0?'Сега на около '+Math.round(eAt)+' м надм. височина · ':''}изкачване общо ≈ ${Math.round(up/10)*10} м</p><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Профил на трасето">${g}</svg>`}
+  const eAtK=k=>ELEV[Math.min(ELEV.length-1,Math.max(0,Math.round(k/K*(ELEV.length-1))))][1];
+  PROF={W,pl,pr,K,args:[kmOff,cps],eAtK};
+  if(SCRUB!=null){const sx=X(SCRUB);g+=`<line x1="${sx}" x2="${sx}" y1="${pt}" y2="${H-pb}" stroke="#1e6fd9" stroke-width="2"/><circle cx="${sx}" cy="${Y(eAtK(SCRUB))}" r="6" fill="#1e6fd9" stroke="#fff" stroke-width="2"/>`}
+  el.innerHTML=`<h2 style="margin:8px 0 4px">Профил на трасето</h2><p class="mute" style="margin:0 0 4px">${kmOff>0?'Сега на около '+Math.round(eAt)+' м надм. височина · ':''}изкачване общо ≈ ${Math.round(up/10)*10} м</p><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Профил на трасето">${g}</svg><p class="mute" id="profinfo" style="margin:2px 0 0;min-height:1.3em">${SCRUB!=null?scrubTxt(SCRUB):'Плъзни по профила, за да видиш мястото на картата'}</p>`;
+  if(!el.dataset.sc){el.dataset.sc=1;const ev=e=>{const sv=el.querySelector('svg');if(!sv||!PROF)return;const r=sv.getBoundingClientRect(),x=(e.clientX-r.left)*PROF.W/r.width;SCRUB=Math.max(0,Math.min(PROF.K,(x-PROF.pl)/(PROF.W-PROF.pl-PROF.pr)*PROF.K));drawProfile(...PROF.args);scrubMap(SCRUB);clearTimeout(SCRUBT);SCRUBT=setTimeout(()=>{SCRUB=null;drawProfile(...PROF.args);scrubMap(null)},15000)};
+    el.addEventListener('pointerdown',e=>{if(e.target.closest('svg')){DRAG=true;ev(e)}});addEventListener('pointermove',e=>{if(DRAG)ev(e)});addEventListener('pointerup',()=>DRAG=false);addEventListener('pointercancel',()=>DRAG=false)}}
+let SCRUB=null,SCRUBT=0,DRAG=false,PROF=null,PLAN=null,scrubMk=null;
+function scrubTxt(k){const e=PROF?PROF.eAtK(k):null,p=PLAN?planSec(PLAN,k*(RACE.trackKm/RACE.officialKm||1)):null;return 'км '+km1(k)+(e!=null?' · '+Math.round(e)+' м надм. височина':'')+(p!=null?' · по план за '+hms(p):'')}
+function scrubMap(k){if(!map||!ROUTE)return;if(k==null){if(scrubMk){scrubMk.remove();scrubMk=null}return}
+  const ll=routeAt(k*ROUTE.len/RACE.officialKm);if(!scrubMk)scrubMk=L.circleMarker(ll,{radius:9,color:'#fff',weight:3,fillColor:'#1e6fd9',fillOpacity:1,interactive:false}).addTo(map);else scrubMk.setLatLng(ll);
+  if(!map.getBounds().pad(-0.1).contains(ll))map.panTo(ll,{animate:false})}
 function curPace(){ // моментен пейс: последните ~2 мин от GPS следата (сек/км)
   if(DEMO)return DEMO_CP;if(TRACK.length<2)return null;const lt=TRACK[TRACK.length-1][2];let d=0,i=TRACK.length-1;
   for(;i>0&&lt-TRACK[i-1][2]<=60;i--)d+=hav(TRACK[i-1],TRACK[i]);
@@ -169,7 +179,7 @@ async function load(){
   // защита: ако сървърът върне отметки/км от предишно бягане (по-стари от старта) – ползвам последните верни
   {const s0=j.detail&&j.detail.startMs?j.detail.startMs/1000:0,M=j.marks||[];
    if(!DEMO&&s0&&M.length&&M[0]<s0-60){j.marks=GOOD?GOOD.marks:[];j.gpsKm=GOOD?GOOD.gpsKm:0}else if(M.length)GOOD={marks:M,gpsKm:j.gpsKm}}
-  const plan=j.plan, scale=RACE.trackKm/RACE.officialKm;
+  const plan=j.plan, scale=RACE.trackKm/RACE.officialKm;PLAN=plan;
   const start=(TEST||(RACE.isTest&&!RACE.start))&&j.detail&&j.detail.startMs?j.detail.startMs:RACE.start;
   const kmW=j.detail&&j.detail.km!=null?j.detail.km:0, kmG=j.gpsKm||0;
   const f=kmG>0.05&&kmW>0?Math.min(1.03,Math.max(0.97,kmW/kmG)):1; // часовник/GPS – малка корекция, за да съвпадат с часовника
