@@ -740,7 +740,7 @@ async function uploadRoute(race,file){
   raceRoutes=null;return len/1000}
 async function loadRoutes(){try{raceRoutes=vals(await call(GS,'get_values',{spreadsheetId:SID,range:'Маршрути!A1:B50'},{cache:false}))}catch(e){raceRoutes=[]}}
 function liveHtml(race){
-  const r=(raceRoutes||[]).find(x=>String((x||[])[0]||'')===race),url='https://msimeonov87.github.io/byagane/live.html?race='+encodeURIComponent(race);
+  const r=(raceRoutes||[]).find(x=>String((x||[])[0]||'')===race),url='https://misho.backyard-ultra.bg/?race='+encodeURIComponent(race);
   return `<h3 class="ct">Маршрут и на живо</h3><p class="hs">Качи GPX трака на състезанието – на страницата за зрители се вижда като слой с пунктовете, а върху него къде си. Страницата показва и минатите пунктове и кога ще си на следващия. ${raceRoutes==null?'':r?'Маршрут: качен ('+esc(String(r[1]).replace('.',','))+' км).':'Маршрут: не е качен – картата ще показва само следата от часовника.'}</p>
   <div class="acts"><button data-open="${esc(url)}">📍 Страница на живо</button><button data-copy="${esc(url)}">Копирай връзката</button><button data-gpx="1">🗺 ${r?'Смени':'Качи'} маршрута (GPX)</button></div>${gpxMsg?`<p class="note">${esc(gpxMsg)}</p>`:''}
   <input type="file" id="gpxf" accept=".gpx,application/gpx+xml,application/xml,text/xml" style="display:none">`}
@@ -827,7 +827,7 @@ async function loadLt(){
   if(raceRoutes==null)await loadRoutes()}
 function ltHtml(){
   if(!lt)return '<h2>🧪 Тест на живо</h2><p class="note">Зареждам…</p>';
-  const r=(raceRoutes||[]).find(x=>String((x||[])[0]||'')===String(lt.name).trim()),url='https://msimeonov87.github.io/byagane/live.html?race='+encodeURIComponent(lt.old||String(lt.name).trim());
+  const r=(raceRoutes||[]).find(x=>String((x||[])[0]||'')===String(lt.name).trim()),url='https://misho.backyard-ultra.bg/?race='+encodeURIComponent(lt.old||String(lt.name).trim());
   const D=num(lt.dist)||(r?num(r[1]):0),T=tsec(lt.target);
   const at=k=>D&&T&&k>0?tfmt(Math.round(T*Math.min(k,D)/D)):'—';
   return `<h2>🧪 Тест на живо</h2><p class="hs">Пробно състезание: качваш GPX трака, задаваш целево време и къде са пунктовете. Времето до всеки пункт се смята само – по разстоянието (равномерно темпо). Страницата на живо отброява на обратно до всеки пункт и показва разликата – като на истинското състезание.</p>
