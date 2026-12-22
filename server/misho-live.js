@@ -150,6 +150,7 @@ async function poll() {
   core = c; dirty = true;
   const active = t.status === 1 && !(c.detail && String(c.detail.status) === '4');
   if (active && !wasActive && s0 && cfg.lastMailed !== s0 && Date.now() / 1000 - s0 < 1800) notifyStart(s0);
+  else if (s0 && (!cfg.cur || cfg.cur.s0 !== s0) && cfg.lastMailed !== s0) { cfg.cur = { s0, race: cfg.race || datedRace(new Date(s0 * 1000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Sofia' })) }; saveCfg(); }
   wasActive = active;
 }
 (function loop() { poll().catch(e => log('poll', e.message)).finally(() => setTimeout(loop, wasActive ? 5000 : 30000)); })();
@@ -176,12 +177,32 @@ function smtpSend(to, subject, html, text) {
     s.on('error', rej);
   });
 }
-function link() { return cfg.race ? SITE + '/?race=' + encodeURIComponent(cfg.race) : SITE + '/'; }
+// кое състезание е „живо“: ръчно избраното в /admin → това, по време на което е започнало текущото бягане →
+// състезание с днешна дата (зададените тук, после „Сезон“ и „Тест на живо“ от таблицата)
+let sheetList = readJ('list.json', { at: 0, races: [] });
+async function refreshList() {
+  try { const r = await get(GAS + '?live=1&cfg=1&list=1', { timeout: 20000 }); const j = JSON.parse(r.body.toString('utf8')); if (j.ok) { sheetList = { at: Date.now(), races: j.races || [] }; writeJ('list.json', sheetList); } } catch (e) {}
+}
+refreshList(); setInterval(refreshList, 600000);
+const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Sofia' });
+function datedRace(d) {
+  d = d || today();
+  const loc = Object.keys(myRaces).find(n => myRaces[n].date === d);
+  if (loc) return loc;
+  const t = sheetList.races.filter(r => r.date === d);
+  return (t.find(r => r.test) || t[0] || {}).name || '';
+}
+function activeRace() {
+  if (cfg.race) return cfg.race;
+  if (cfg.cur && cfg.cur.s0 && cfg.cur.s0 === st.s0 && Date.now() / 1000 - cfg.cur.s0 < 172800) return cfg.cur.race || '';
+  return datedRace();
+}
+function link() { const r = activeRace(); return r ? SITE + '/?race=' + encodeURIComponent(r) : SITE + '/'; }
 async function notifyStart(s0) {
-  cfg.lastMailed = s0; saveCfg();
+  cfg.lastMailed = s0; cfg.cur = { s0, race: cfg.race || datedRace(new Date(s0 * 1000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Sofia' })) }; saveCfg();
   if (!cfg.notify || !cfg.emails.length) return;
   const L = link(), when = new Date(s0 * 1000).toLocaleTimeString('bg-BG', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Sofia' });
-  const what = cfg.race ? 'тръгна на „' + cfg.race + '“' : 'тръгна да бяга';
+  const what = cfg.cur.race ? 'тръгна на „' + cfg.cur.race + '“' : 'тръгна да бяга';
   try {
     await smtpSend(cfg.emails, 'Мишо ' + what + ' – следи го на живо',
       `<p>Мишо ${what} в ${when} ч.</p><p><a href="${L}" style="font-size:18px;font-weight:bold">Следи го на живо на картата →</a></p><p style="color:#777">${L}</p>`,
@@ -245,13 +266,13 @@ function adminHtml(msg) {
 <label>Връзка от COROS (live track)</label><input name=live value="${e(cfg.liveUrl)}" placeholder="https://s.coros.com/… или faq.coros.com/share/sport-live?…">
 <label>Имейли (по един на ред)</label><textarea name=emails rows=6>${e(cfg.emails.join('\n'))}</textarea>
 <label><input type=checkbox name=notify ${cfg.notify ? 'checked' : ''} style="width:auto"> Прати имейл, когато започне бягане</label>
-<label>Състезание (име от „Тест на живо“ или таба; празно = обикновена тренировка)</label><input name=race value="${e(cfg.race)}">
-<small>Връзката в имейла: ${e(link())}</small><br>
+<label>Ръчно избрано състезание (по избор)</label><input name=race value="${e(cfg.race)}" placeholder="празно = избира се само по датата">
+<small>Обикновено го остави празно: в деня на състезание (от „Сезон“, „Тест на живо“ с дата или зададено долу) страницата и имейлът водят към него сами. Днес: <b>${e(datedRace() || 'обикновена тренировка')}</b>. Връзката в имейла сега: ${e(link())}</small><br>
 <button name=a value=save>Запази</button> <button name=a value=test>Запази и прати пробен имейл</button>
 </form>
 <h2 style="margin-top:32px">Състезания</h2>
 <p><small>Тук задаваш пробни състезания: трак (GPX), целево време и пунктове. Времето до всеки пункт се смята по разстоянието. Състезанията от таблицата (Ultrabalaton и др.) работят както досега.</small></p>
-${Object.keys(myRaces).length ? '<ul>' + Object.keys(myRaces).map(n => `<li><b>${e(n)}</b> · ${e(myRaces[n].target || '—')} · ${(+myRaces[n].km || 0).toFixed(1)} км · ${(myRaces[n].cps || []).length} пункта ${cfg.race === n ? '· <b style="color:#1a7f37">активно</b>' : ''} — <a href="/?race=${encodeURIComponent(n)}" target=_blank>страница</a> · <a href="#" data-edit="${e(n)}">промени</a></li>`).join('') + '</ul>' : '<p><small>Още няма.</small></p>'}
+${Object.keys(myRaces).length ? '<ul>' + Object.keys(myRaces).map(n => `<li><b>${e(n)}</b> · ${e(myRaces[n].target || '—')} · ${(+myRaces[n].km || 0).toFixed(1)} км · ${(myRaces[n].cps || []).length} пункта · ${e(myRaces[n].date ? myRaces[n].date.split('-').reverse().join('.') : 'без дата')} — <a href="/?race=${encodeURIComponent(n)}" target=_blank>страница</a> · <a href="#" data-edit="${e(n)}">промени</a></li>`).join('') + '</ul>' : '<p><small>Още няма.</small></p>'}
 <div id=ed style="border:1px solid #ddd;padding:12px;border-radius:8px">
 <label>Име</label><input id=rn placeholder="напр. Събота">
 <label>Трак (GPX)</label><input type=file id=rg accept=".gpx,application/gpx+xml,text/xml,application/xml"><small id=rgi></small>
@@ -260,7 +281,7 @@ ${Object.keys(myRaces).length ? '<ul>' + Object.keys(myRaces).map(n => `<li><b>$
 <label>Старт (празно = когато пуснеш часовника)</label><input id=rs type=datetime-local>
 <label>Пунктове</label><div id=rc></div><button type=button id=ra>+ Пункт</button>
 <p id=rp></p>
-<label><input type=checkbox id=rv style="width:auto"> Активно (началната страница и имейлът водят към него)</label>
+<label>Дата (в този ден страницата и имейлът водят към него сами)</label><input id=rdt type=date>
 <button type=button id=rsave>Запази състезанието</button> <button type=button id=rdel style="color:#b00">Изтрий</button> <span id=rm></span>
 </div>
 <script>
@@ -268,7 +289,7 @@ const R=${JSON.stringify(myRaces).replace(/</g, '\\u003c')}, ACT=${JSON.stringif
 const $=i=>document.getElementById(i),num=v=>+String(v||'').replace(',','.')||0,ts=x=>{const m=String(x||'').trim().match(/^(\\d+):(\\d{2})(?::(\\d{2}))?$/);return m?m[1]*3600+m[2]*60+(+(m[3]||0)):0},tf=s=>{s=Math.round(s);return Math.floor(s/3600)+':'+String(Math.floor(s%3600/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
 function draw(){$('rc').innerHTML=cps.map((c,i)=>'<div style="display:flex;gap:6px;margin-bottom:6px"><input data-i='+i+' data-f=n value="'+(c.n||'').replace(/"/g,'&quot;')+'" placeholder="Име"><input data-i='+i+' data-f=k value="'+(c.k||'')+'" placeholder="км" style="width:90px" inputmode=decimal><button type=button data-x='+i+' style="margin:0">✕</button></div>').join('');calc()}
 function calc(){const T=ts($('rt').value),D=num($('rd').value);$('rp').textContent=T&&D?'Темпо '+tf(T/D).replace(/^0:/,'')+'/км · '+cps.filter(c=>num(c.k)>0).sort((a,b)=>num(a.k)-num(b.k)).map(c=>(c.n||'Пункт')+' '+num(c.k)+' км → '+tf(T*num(c.k)/D)).join(' · ')+' · Финал '+D+' км → '+tf(T):''}
-function load(n){const r=R[n]||{};$('rn').value=n||'';$('rt').value=r.target||'';$('rd').value=r.km||'';$('rs').value=r.start||'';route=r.route||null;cps=(r.cps||[]).map(c=>({n:c.n,k:c.k}));$('rv').checked=!!n&&ACT===n;$('rgi').textContent=route?'Трак: '+(+route.len).toFixed(2)+' км':'';draw()}
+function load(n){const r=R[n]||{};$('rn').value=n||'';$('rt').value=r.target||'';$('rd').value=r.km||'';$('rs').value=r.start||'';route=r.route||null;cps=(r.cps||[]).map(c=>({n:c.n,k:c.k}));$('rdt').value=r.date||'';$('rgi').textContent=route?'Трак: '+(+route.len).toFixed(2)+' км':'';draw()}
 document.addEventListener('click',ev=>{const t=ev.target;if(t.dataset.edit){ev.preventDefault();load(t.dataset.edit);$('ed').scrollIntoView()}if(t.dataset.x!=null){cps.splice(+t.dataset.x,1);draw()}});
 document.addEventListener('input',ev=>{const t=ev.target;if(t.dataset.i!=null){cps[+t.dataset.i][t.dataset.f]=t.dataset.f==='k'?t.value.replace(',','.'):t.value;calc()}if(t.id==='rt'||t.id==='rd')calc()});
 $('ra').onclick=()=>{cps.push({n:'',k:''});draw()};
@@ -279,7 +300,7 @@ $('rg').onchange=async()=>{const f=$('rg').files[0];if(!f)return;const t=await f
  if(p.length<2){$('rgi').textContent='Във файла няма трак.';return}let len=0;for(let i=1;i<p.length;i++)len+=hav(p[i-1],p[i]);route={len:Math.round(len/10)/100,enc:enc(simp(p,2))};$('rd').value=route.len;$('rgi').textContent='Трак: '+route.len.toFixed(2)+' км';calc()};
 async function post(o){const r=await fetch('/admin/race',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)});return r.json()}
 $('rsave').onclick=async()=>{const n=$('rn').value.trim();if(!n){$('rm').textContent='Дай име.';return}if(!ts($('rt').value)){$('rm').textContent='Целево време, напр. 3:15:00.';return}if(!num($('rd').value)){$('rm').textContent='Качи трак или задай дистанция.';return}
- $('rm').textContent='Записвам…';const j=await post({name:n,target:$('rt').value.trim(),km:num($('rd').value),start:$('rs').value,route,cps:cps.filter(c=>num(c.k)>0).map(c=>({n:String(c.n||'').trim(),k:num(c.k)})),active:$('rv').checked});$('rm').textContent=j.ok?'✓ Запазено.':'Грешка: '+j.msg;if(j.ok)setTimeout(()=>location.reload(),600)};
+ $('rm').textContent='Записвам…';const j=await post({name:n,target:$('rt').value.trim(),km:num($('rd').value),start:$('rs').value,route,cps:cps.filter(c=>num(c.k)>0).map(c=>({n:String(c.n||'').trim(),k:num(c.k)})),date:$('rdt').value});$('rm').textContent=j.ok?'✓ Запазено.':'Грешка: '+j.msg;if(j.ok)setTimeout(()=>location.reload(),600)};
 $('rdel').onclick=async()=>{const n=$('rn').value.trim();if(!R[n]||!confirm('Да изтрия „'+n+'“?'))return;const j=await post({del:n});if(j.ok)location.reload()};
 draw();
 </script>
@@ -319,12 +340,10 @@ http.createServer(async (req, res) => {
       const name = String(o.name || '').trim().slice(0, 60);
       if (!name || !tsec(o.target) || !(+o.km > 0)) return send(200, 'application/json', '{"ok":false,"msg":"име, време и дистанция"}');
       const prev = myRaces[name] || {};
-      myRaces[name] = { target: String(o.target), km: +o.km, start: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(o.start || '') ? o.start : '',
+      myRaces[name] = { target: String(o.target), km: +o.km, start: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(o.start || '') ? o.start : '', date: /^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? o.date : '',
         cps: (o.cps || []).filter(c => +c.k > 0 && +c.k < +o.km).map(c => ({ n: String(c.n || '').slice(0, 40), k: +c.k })).slice(0, 60),
         route: o.route && o.route.enc ? { len: +o.route.len, enc: String(o.route.enc) } : (prev.route || null) };
       writeJ('myraces.json', myRaces);
-      if (o.active) cfg.race = name; else if (cfg.race === name) cfg.race = '';
-      saveCfg();
       return send(200, 'application/json', '{"ok":true}');
     }
     if (u.pathname === '/admin') {
@@ -344,7 +363,8 @@ http.createServer(async (req, res) => {
     }
     // страници: / → тренировка или състезание; останалото – от GitHub
     let p = u.pathname;
-    if ((p === '/' || p === '/live.html') && !q.get('race') && cfg.race && !q.get('set')) { res.writeHead(302, { Location: '/?race=' + encodeURIComponent(cfg.race) }); return res.end(); }
+    const ar = activeRace();
+    if ((p === '/' || p === '/live.html') && !q.get('race') && ar && !q.get('set')) { res.writeHead(302, { Location: '/?race=' + encodeURIComponent(ar) }); return res.end(); }
     if (p === '/' || p === '/index.html') p = q.get('race') ? '/live.html' : '/run.html';
     if (!/^\/[\w.-]+\.(html|png|jpg|svg|ico|webmanifest|json)$/.test(p) || /manifest|sw\.js/.test(p)) return send(404, 'text/plain', 'not found');
     const c = await page(p);

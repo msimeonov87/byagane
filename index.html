@@ -822,8 +822,8 @@ const dtl=iso=>{const d=new Date(iso);if(isNaN(d))return '';const p=n=>String(n)
 async function loadLt(){
   try{const r=vals(await call(GS,'get_values',{spreadsheetId:SID,range:"'"+LTS+"'!A2:E80"},{cache:false}));const nm=String((r.find(x=>x&&x[0])||[])[0]||'Тест');const v=r.filter(x=>x&&x[0]===nm),st=v.find(x=>x[1]==='старт');
     const g=v.find(x=>x[1]==='цел');
-    lt={name:nm,old:r.some(x=>x&&x[0])?nm:'',start:st&&st[4]?dtl(st[4]):'',target:g?String(g[4]||''):'',dist:g?String(g[3]||''):'',cps:v.filter(x=>x[1]==='пункт'&&x[2]!=='Финал').map(x=>({n:String(x[2]||''),km:String(x[3]||'')}))}}
-  catch(e){lt={name:'Тест',old:'',start:'',target:'',dist:'',cps:[]};ltMsg=errText(e,GS)}
+    lt={name:nm,old:r.some(x=>x&&x[0])?nm:'',date:st&&/^\d{4}-\d{2}-\d{2}/.test(String(st[2]||''))?String(st[2]).slice(0,10):'',start:st&&st[4]?dtl(st[4]):'',target:g?String(g[4]||''):'',dist:g?String(g[3]||''):'',cps:v.filter(x=>x[1]==='пункт'&&x[2]!=='Финал').map(x=>({n:String(x[2]||''),km:String(x[3]||'')}))}}
+  catch(e){lt={name:'Тест',old:'',date:'',start:'',target:'',dist:'',cps:[]};ltMsg=errText(e,GS)}
   if(raceRoutes==null)await loadRoutes()}
 function ltHtml(){
   if(!lt)return '<h2>🧪 Тест на живо</h2><p class="note">Зареждам…</p>';
@@ -831,7 +831,8 @@ function ltHtml(){
   const D=num(lt.dist)||(r?num(r[1]):0),T=tsec(lt.target);
   const at=k=>D&&T&&k>0?tfmt(Math.round(T*Math.min(k,D)/D)):'—';
   return `<h2>🧪 Тест на живо</h2><p class="hs">Пробно състезание: качваш GPX трака, задаваш целево време и къде са пунктовете. Времето до всеки пункт се смята само – по разстоянието (равномерно темпо). Страницата на живо отброява на обратно до всеки пункт и показва разликата – като на истинското състезание.</p>
-  <div class="row2"><label>Име<input data-lt="name" value="${esc(lt.name)}" placeholder="Тест"></label><label>Старт (празно = когато пуснеш часовника)<input data-lt="start" type="datetime-local" value="${esc(lt.start)}"></label></div>
+  <div class="row2"><label>Име<input data-lt="name" value="${esc(lt.name)}" placeholder="Тест"></label><label>Дата (в този ден страницата и имейлът водят към теста сами)<input data-lt="date" type="date" value="${esc(lt.date||'')}"></label></div>
+  <div class="row2"><label>Точен час на старта (по избор; празно = когато пуснеш часовника)<input data-lt="start" type="datetime-local" value="${esc(lt.start)}"></label></div>
   <div class="acts"><button data-ltgpx="1">🗺 ${r?'Смени':'Качи'} трака (GPX)</button>${r?`<span class="note" style="align-self:center">Трак: ${esc(String(r[1]).replace('.',','))} км</span>`:''}</div>
   <div class="row2" style="margin-top:8px"><label>Целево време до финала<input data-lt="target" value="${esc(lt.target)}" placeholder="напр. 2:30:00"></label><label>Дистанция до финала (км)<input data-lt="dist" inputmode="decimal" value="${esc(lt.dist)}" placeholder="${r?esc(String(r[1]).replace('.',',')):'напр. 21,1'}"></label></div>
   ${D&&T?`<p class="hs">Темпо ${pace(T/D)}/км</p>`:''}
@@ -849,7 +850,7 @@ async function saveLt(){
   const bad=L.find(c=>!(c.k>0)||c.k>=D);if(bad){ltMsg='Км на „'+(bad.n||'пункт без име')+'“ трябва да е между 0 и '+String(D).replace('.',',')+'.';render();return}
   L.sort((a,b)=>a.k-b.k);L.forEach(c=>c.s=Math.round(T*c.k/D));L.push({n:'Финал',k:D,s:T});
   ltMsg='Записвам…';render();
-  try{const rows=[[nm,'старт','','',lt.start?"'"+new Date(lt.start).toISOString():''],[nm,'цел','',D,"'"+tfmt(T)]].concat(L.map(c=>[nm,'пункт',c.n||('Пункт '+String(c.k).replace('.',',')),c.k,"'"+tfmt(c.s)]));while(rows.length<79)rows.push(['','','','','']);
+  try{const rows=[[nm,'старт',(lt.date||(lt.start?String(lt.start).slice(0,10):''))?"'"+(lt.date||String(lt.start).slice(0,10)):'','',lt.start?"'"+new Date(lt.start).toISOString():''],[nm,'цел','',D,"'"+tfmt(T)]].concat(L.map(c=>[nm,'пункт',c.n||('Пункт '+String(c.k).replace('.',',')),c.k,"'"+tfmt(c.s)]));while(rows.length<79)rows.push(['','','','','']);
     await call(GS,'update_values',{spreadsheetId:SID,range:"'"+LTS+"'!A2:E80",values:rows},{cache:false});
     if(lt.old&&lt.old!==nm){const col=vals(await call(GS,'get_values',{spreadsheetId:SID,range:'Маршрути!A1:A50'},{cache:false}));const i=col.findIndex(x=>String((x||[])[0]||'')===lt.old);
       if(i>=1&&!col.some(x=>String((x||[])[0]||'')===nm))await call(GS,'update_values',{spreadsheetId:SID,range:'Маршрути!A'+(i+1),values:[[nm]]},{cache:false});raceRoutes=null}
