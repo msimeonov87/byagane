@@ -116,8 +116,8 @@ function drawMap(j,cps,kmNow,live){
   if(!ROUTE&&!ll){el.style.display='none';return}el.style.display='';
   if(!map){map=L.map('map');L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map)}
   const first=!map._loaded;
-  if(ROUTE){ // качения маршрут: сив, минатата част – червена, пунктовете – точки по него
-    if(!routeLine)routeLine=L.polyline(ROUTE.pts,{color:'#8a8f98',weight:5,opacity:.7,lineCap:'round',lineJoin:'round',smoothFactor:0}).addTo(map);
+  if(ROUTE){ // качения маршрут: син, минатата част – червена, пунктовете – точки по него
+    if(!routeLine)routeLine=L.polyline(ROUTE.pts,{color:'#1e6fd9',weight:5,opacity:.85,lineCap:'round',lineJoin:'round',smoothFactor:0}).addTo(map);
     const sc=ROUTE.len/RACE.officialKm;
     if(cpLayer)cpLayer.remove();cpLayer=L.layerGroup(cps.map(c=>L.circleMarker(routeAt(c.k*sc),{radius:6,color:'#fff',weight:2,fillColor:c.pt?'#1a7f37':'#1d1d1b',fillOpacity:1}).bindTooltip(c.n+' · '+km1(c.k)+' км'+(c.pt?' ✓ '+fmtT(c.pt):''),{direction:'top'}))).addTo(map);
     if(ll){ // къде по маршрута е сега: най-близката точка около очаквания км (за да не обърка отиване/връщане)
