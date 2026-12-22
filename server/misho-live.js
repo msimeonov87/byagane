@@ -1,0 +1,294 @@
+// misho-live – проследяване на живо от COROS за misho.backyard-ultra.bg
+// Само Node.js 20 (без външни пакети). Пуска се от systemd (misho-live.service).
+// Следи COROS непрекъснато (на 5 сек по време на бягане, на 30 сек иначе), пази трасето,
+// смята км и минатите отрязъци и праща имейл до зададените адреси, когато започне бягане.
+'use strict';
+const http = require('http'), https = require('https'), tls = require('tls'), fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto');
+
+const PORT = +process.env.PORT || 3010;
+const DATA = process.env.DATA_DIR || '/var/lib/misho-live';
+const SITE = process.env.SITE_URL || 'https://misho.backyard-ultra.bg';
+const PAGES = 'https://msimeonov87.github.io/byagane';   // страниците (live.html, run.html) – от GitHub, обновяват се сами
+const GAS = 'https://script.google.com/macros/s/AKfycbzn1fHSnrCF7VFbg5CyuFUQzRaVncgacwI6NKsFwaGxknoJxrOGtlBRHm1N0zx-yjp7jg/exec'; // само план/пунктове/маршрут
+const SMTP_USER = process.env.SMTP_USER || '', SMTP_PASS = (process.env.SMTP_PASS || '').replace(/\s+/g, '');
+const ADMIN_KEY = process.env.ADMIN_KEY || '';
+const STEP = 0.25, EPS = 1;
+
+fs.mkdirSync(DATA, { recursive: true });
+const F = n => path.join(DATA, n);
+const readJ = (n, d) => { try { return JSON.parse(fs.readFileSync(F(n), 'utf8')); } catch (e) { return d; } };
+const writeJ = (n, o) => { const t = F(n) + '.tmp'; fs.writeFileSync(t, JSON.stringify(o)); fs.renameSync(t, F(n)); };
+const log = (...a) => console.log(new Date().toISOString(), ...a);
+
+// ── настройки (страница /admin) ──
+let cfg = Object.assign({ liveUrl: '', emails: [], notify: true, race: '', lastMailed: 0 }, readJ('config.json', {}));
+const saveCfg = () => writeJ('config.json', cfg);
+
+// ── състояние на проследяването ──
+let st = readJ('state.json', null) || fresh();
+function fresh(extra) { return Object.assign({ trip: '', s0: 0, start: 0, mf: '', b: 0, rest: '', raw: [], simp: [], cum: 0, prev: null, marks: [], t0: 0, lt: 0, rev: 0, cov: [] }, extra || {}); }
+let core = readJ('core.json', {});   // последното от COROS: status, detail, start…
+let dirty = false;
+setInterval(() => { if (dirty) { dirty = false; writeJ('state.json', st); writeJ('core.json', core); } }, 5000);
+
+// ── HTTP помощни ──
+function get(url, opt) {
+  opt = opt || {};
+  return new Promise((res, rej) => {
+    const r = https.get(url, { headers: Object.assign({ 'User-Agent': 'misho-live' }, opt.headers || {}), timeout: opt.timeout || 15000 }, x => {
+      if (x.statusCode >= 300 && x.statusCode < 400 && x.headers.location && !opt.noRedirect) { x.resume(); return get(new URL(x.headers.location, url).toString(), opt).then(res, rej); }
+      const b = []; x.on('data', d => b.push(d)); x.on('end', () => res({ code: x.statusCode, headers: x.headers, body: Buffer.concat(b) }));
+    });
+    r.on('timeout', () => r.destroy(new Error('timeout'))); r.on('error', rej);
+  });
+}
+const gunzipMaybe = b => { try { return zlib.gunzipSync(b).toString('utf8'); } catch (e) { return b.toString('utf8'); } };
+
+// ── COROS ──
+function parsePts(txt) {
+  return String(txt).split(';').map(x => x.split(',')).filter(x => x.length >= 3 && +x[0] && +x[1])
+    .map(x => [Math.round(+x[1] / 10) / 1e6, Math.round(+x[0] / 10) / 1e6, +x[2]]);
+}
+function dist(a, b) {
+  const R = 6371000, r = Math.PI / 180, dLat = (b[0] - a[0]) * r, dLng = (b[1] - a[1]) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function simplify(pts, eps) {
+  if (pts.length < 3) return pts.slice();
+  const lat0 = pts[0][0] * Math.PI / 180, kx = 111320 * Math.cos(lat0), ky = 110540, P = pts.map(p => [p[1] * kx, p[0] * ky]);
+  const keep = new Array(pts.length).fill(false); keep[0] = keep[pts.length - 1] = true; const s = [[0, pts.length - 1]];
+  while (s.length) {
+    const [i, j] = s.pop(), [ax, ay] = P[i], [bx, by] = P[j], dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy);
+    let m = -1, md = 0;
+    for (let k = i + 1; k < j; k++) { const d = L < 1 ? Math.hypot(P[k][0] - ax, P[k][1] - ay) : Math.abs(dy * (P[k][0] - ax) - dx * (P[k][1] - ay)) / L; if (d > md) { md = d; m = k; } }
+    if (md > eps && m > 0) { keep[m] = true; s.push([i, m], [m, j]); }
+  }
+  return pts.filter((_, k) => keep[k]);
+}
+function addDistance(o, pts) {   // натрупва км и часа на всеки STEP км
+  for (const p of pts) {
+    if (o.prev) {
+      const d = dist(o.prev, p), dt = Math.max(1, p[2] - o.prev[2]);
+      if (d / dt < 12 && !(dt > 600 && d > 300)) {
+        const before = o.cum; o.cum += d; const step = STEP * 1000;
+        for (let m = Math.floor(before / step) + 1; m * step <= o.cum; m++) { const f = (m * step - before) / Math.max(1e-6, d); o.marks[m - 1] = Math.round(o.prev[2] + f * (p[2] - o.prev[2])) - o.t0; }
+      }
+    }
+    o.prev = p;
+  }
+}
+/** Добавя точки (от слетия файл или последните файлове). По-стари липсващи се вмъкват и всичко се смята отначало. */
+function addPts(pts) {
+  pts = pts.filter(p => !st.s0 || p[2] >= st.s0).sort((a, b) => a[2] - b[2]).filter((p, i, a) => !i || p[2] > a[i - 1][2]);
+  if (!pts.length) return false;
+  const covered = t => st.cov.some(c => t >= c[0] && t <= c[1]);
+  const old = pts.filter(p => p[2] <= st.lt && !covered(p[2])), nw = pts.filter(p => p[2] > st.lt);
+  if (old.length) {
+    const all = st.raw.concat(old).sort((a, b) => a[2] - b[2]).filter((p, i, a) => !i || p[2] > a[i - 1][2]);
+    st.raw = all; st.t0 = all[0][2]; const o = { cum: 0, prev: null, marks: [], t0: st.t0 }; addDistance(o, all);
+    st.cum = o.cum; st.prev = o.prev; st.marks = o.marks; st.simp = simplify(all, EPS); st.rev++;
+    st.lt = all[all.length - 1][2];
+  }
+  if (nw.length) {
+    if (!st.t0) st.t0 = nw[0][2];
+    const o = { cum: st.cum, prev: st.prev, marks: st.marks, t0: st.t0 }; addDistance(o, nw);
+    st.cum = o.cum; st.prev = o.prev; st.marks = o.marks;
+    const anchor = st.simp.length ? st.simp[st.simp.length - 1] : null;
+    st.simp = st.simp.concat(simplify(anchor ? [anchor].concat(nw) : nw, EPS).slice(anchor ? 1 : 0));
+    st.raw = st.raw.concat(nw); st.lt = nw[nw.length - 1][2];
+  }
+  const iv = st.cov.slice(); let a = null;
+  pts.forEach(p => { if (a && p[2] - a[1] <= 60) a[1] = p[2]; else { a = [p[2], p[2]]; iv.push(a); } });
+  iv.sort((x, y) => x[0] - y[0]); const m = [];
+  iv.forEach(c => { const l = m[m.length - 1]; if (l && c[0] <= l[1] + 60) l[1] = Math.max(l[1], c[1]); else m.push([c[0], c[1]]); });
+  st.cov = m; dirty = true; return true;
+}
+
+async function query(live) {
+  const u = String(live).match(/[?&]id=([^&]+)/), k = String(live).match(/[?&]key=([^&]+)/);
+  if (!u || !k) throw new Error('bad link');
+  const r = await get('https://fastfloweu.coros.com/sport/live/query?id=' + u[1] + '&key=' + k[1]);
+  return (JSON.parse(r.body.toString('utf8')).data || {}).sportLiveTrip || {};
+}
+
+let wasActive = false, lastPoll = 0;
+async function poll() {
+  lastPoll = Date.now();
+  if (!cfg.liveUrl) return;
+  let t; try { t = await query(cfg.liveUrl); } catch (e) { t = null; }
+  if (!t || !t.tripId) { if (core.status) { core.status = 0; core.expired = true; dirty = true; } wasActive = false; return; }
+  const c = { status: t.status, start: t.startTimestamp, end: t.endTimestamp, updated: t.updateTimestamp };
+  if (t.sportDetailFileUrl) {
+    try {
+      const r = await get(t.sportDetailFileUrl);
+      if (r.code === 200) { const d = JSON.parse(r.body.toString('utf8')), x = d.datas || {};
+        c.detail = { km: x['6'] != null ? +x['6'] / 100000 : null, sec: x['2'] != null ? Math.round(+x['2'] / 1000) : null, startMs: +d.start_time || null, status: d.sport_status || null }; }
+    } catch (e) {}
+  }
+  if (!c.detail && core.detail && core.trip === t.tripId) c.detail = core.detail;
+  c.trip = t.tripId;
+  const s0 = c.detail && c.detail.startMs ? Math.floor(c.detail.startMs / 1000) : (st.trip === t.tripId ? st.s0 : 0);
+  if (s0) {
+    if (st.trip !== t.tripId || st.s0 !== s0) { st = fresh({ trip: t.tripId, s0, start: t.startTimestamp || 0 }); log('ново бягане', new Date(s0 * 1000).toISOString()); }
+    // слетият файл – само новите байтове
+    const mf = String(t.mergeFileUrl || '');
+    if (mf) {
+      try {
+        const r = await get(mf, { headers: { Range: 'bytes=' + st.b + '-' } });
+        if (r.code === 416 && st.b > 0) { st.b = 0; st.rest = ''; }
+        else if (r.code === 206 || r.code === 200) {
+          const bytes = r.code === 200 ? r.body.slice(st.b) : r.body;
+          if (bytes.length) { const txt = st.rest + bytes.toString('utf8'), cut = txt.lastIndexOf(';');
+            st.rest = cut >= 0 ? txt.slice(cut + 1) : txt; st.b += bytes.length; addPts(parsePts(cut >= 0 ? txt.slice(0, cut) : '')); dirty = true; }
+        }
+      } catch (e) {}
+    }
+    // последните (още неслети) файлове
+    for (const f of (t.locationFileList || [])) { const u = f.fileUrl || f.url; if (!u) continue; try { const r = await get(u); if (r.code === 200) addPts(parsePts(gunzipMaybe(r.body))); } catch (e) {} }
+  }
+  core = c; dirty = true;
+  const active = t.status === 1 && !(c.detail && String(c.detail.status) === '4');
+  if (active && !wasActive && s0 && cfg.lastMailed !== s0 && Date.now() / 1000 - s0 < 1800) notifyStart(s0);
+  wasActive = active;
+}
+(function loop() { poll().catch(e => log('poll', e.message)).finally(() => setTimeout(loop, wasActive ? 5000 : 30000)); })();
+
+// ── имейл (Gmail SMTP, smtp.gmail.com:465) ──
+function smtpSend(to, subject, html, text) {
+  return new Promise((res, rej) => {
+    if (!SMTP_USER || !SMTP_PASS) return rej(new Error('няма SMTP_USER/SMTP_PASS'));
+    const s = tls.connect(465, 'smtp.gmail.com', { servername: 'smtp.gmail.com' });
+    const b = crypto.randomBytes(8).toString('hex'), enc = x => '=?UTF-8?B?' + Buffer.from(x).toString('base64') + '?=';
+    const msg = [`From: ${enc('Мишо на живо')} <${SMTP_USER}>`, `To: ${SMTP_USER}`, `Subject: ${enc(subject)}`, 'MIME-Version: 1.0',
+      `Content-Type: multipart/alternative; boundary="${b}"`, '', `--${b}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '',
+      Buffer.from(text).toString('base64'), `--${b}`, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '',
+      Buffer.from(html).toString('base64'), `--${b}--`, ''].join('\r\n');
+    const steps = ['EHLO misho-live', 'AUTH LOGIN', Buffer.from(SMTP_USER).toString('base64'), Buffer.from(SMTP_PASS).toString('base64'), `MAIL FROM:<${SMTP_USER}>`]
+      .concat(to.map(x => `RCPT TO:<${x}>`), ['DATA', msg.replace(/\r\n\./g, '\r\n..') + '\r\n.', 'QUIT']);
+    let i = -1, buf = '';
+    s.setTimeout(30000, () => { s.destroy(); rej(new Error('SMTP timeout')); });
+    s.on('data', d => {
+      buf += d.toString(); const lines = buf.split('\r\n'); if (!/^\d{3} /m.test(lines[lines.length - 2] || '')) return; const last = lines[lines.length - 2]; buf = '';
+      const code = +last.slice(0, 3); if (code >= 400) { s.end(); return rej(new Error('SMTP: ' + last)); }
+      i++; if (i < steps.length) s.write(steps[i] + '\r\n'); else { s.end(); res(); }
+    });
+    s.on('error', rej);
+  });
+}
+function link() { return cfg.race ? SITE + '/?race=' + encodeURIComponent(cfg.race) : SITE + '/'; }
+async function notifyStart(s0) {
+  cfg.lastMailed = s0; saveCfg();
+  if (!cfg.notify || !cfg.emails.length) return;
+  const L = link(), when = new Date(s0 * 1000).toLocaleTimeString('bg-BG', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Sofia' });
+  const what = cfg.race ? 'тръгна на „' + cfg.race + '“' : 'тръгна да бяга';
+  try {
+    await smtpSend(cfg.emails, 'Мишо ' + what + ' – следи го на живо',
+      `<p>Мишо ${what} в ${when} ч.</p><p><a href="${L}" style="font-size:18px;font-weight:bold">Следи го на живо на картата →</a></p><p style="color:#777">${L}</p>`,
+      `Мишо ${what} в ${when} ч.\nСледи го на живо: ${L}\n`);
+    log('имейл до', cfg.emails.length, 'адреса');
+  } catch (e) { log('имейл грешка', e.message); cfg.mailErr = e.message; saveCfg(); }
+}
+
+// ── план/пунктове/маршрут – от таблицата, веднъж на 2 мин, пазят се на диска ──
+const cfgCache = readJ('races.json', {});
+async function raceCfg(race) {
+  const c = cfgCache[race];
+  if (!c || Date.now() - c.at > 120000) {
+    const p = get(GAS + '?live=1&cfg=1&race=' + encodeURIComponent(race), { timeout: 20000 }).then(r => {
+      const j = JSON.parse(r.body.toString('utf8')); if (j.ok) { cfgCache[race] = { at: Date.now(), plan: j.plan || null, test: j.test || null, route: j.route || null }; writeJ('races.json', cfgCache); }
+    }).catch(() => {});
+    if (!c) await p; else if (c) c.at = Date.now() - 60000;   // старото веднага, новото – на заден план
+  }
+  return cfgCache[race] || {};
+}
+
+// ── отговор, като този на Apps Script ──
+async function liveJson(q) {
+  const res = Object.assign({ ok: true, now: Math.round(Date.now() / 1000) }, core);
+  if (!core.trip) res.status = 0;
+  res.gpsKm = st.cum / 1000; res.step = STEP; res.rev = st.rev; res.marks = st.marks.map(x => x + st.t0);
+  const lp = st.raw[st.raw.length - 1]; if (lp) res.last = { lat: lp[0], lng: lp[1], t: lp[2] };
+  const since = +q.get('since') || 0; res.track = st.simp.filter(p => p[2] > since);
+  delete res.trip;
+  const race = q.get('race');
+  if (race) { const c = await raceCfg(race); res.plan = c.plan || null; if (c.test) res.test = c.test; if (!since) res.route = c.route || null; }
+  return res;
+}
+
+// ── страници от GitHub (кеш 2 мин) ──
+const pageCache = {};
+async function page(p) {
+  const c = pageCache[p];
+  if (c && Date.now() - c.at < 120000) return c;
+  try { const r = await get(PAGES + p + '?v=' + Math.floor(Date.now() / 120000)); if (r.code === 200) pageCache[p] = { at: Date.now(), body: r.body, type: r.headers['content-type'] }; } catch (e) {}
+  return pageCache[p] || null;
+}
+
+// ── /admin ──
+function adminHtml(msg) {
+  const e = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  return `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Настройки – Мишо на живо</title>
+<style>body{font:16px system-ui;max-width:640px;margin:20px auto;padding:0 14px}label{display:block;margin:14px 0 4px;font-weight:600}input,textarea{width:100%;font:16px system-ui;padding:8px;box-sizing:border-box}button{font:16px system-ui;padding:10px 16px;margin-top:14px}.m{background:#eef7ee;padding:8px}.e{background:#fdecea;padding:8px}small{color:#666}</style>
+<h1>Мишо на живо – настройки</h1>${msg ? `<p class="${/грешка|не е/i.test(msg) ? 'e' : 'm'}">${e(msg)}</p>` : ''}
+<form method=post>
+<label>Връзка от COROS (live track)</label><input name=live value="${e(cfg.liveUrl)}" placeholder="https://s.coros.com/… или faq.coros.com/share/sport-live?…">
+<label>Имейли (по един на ред)</label><textarea name=emails rows=6>${e(cfg.emails.join('\n'))}</textarea>
+<label><input type=checkbox name=notify ${cfg.notify ? 'checked' : ''} style="width:auto"> Прати имейл, когато започне бягане</label>
+<label>Състезание (име от „Тест на живо“ или таба; празно = обикновена тренировка)</label><input name=race value="${e(cfg.race)}">
+<small>Връзката в имейла: ${e(link())}</small><br>
+<button name=a value=save>Запази</button> <button name=a value=test>Запази и прати пробен имейл</button>
+</form>
+<p><small>Сега: ${core.trip ? (core.status === 1 ? 'бяга' : 'няма активно бягане') : 'няма данни'} · ${(st.cum / 1000).toFixed(2)} км по GPS · последна проверка ${new Date(lastPoll).toLocaleTimeString('bg-BG', { timeZone: 'Europe/Sofia' })}${cfg.mailErr ? ' · последна грешка с имейл: ' + e(cfg.mailErr) : ''}</small></p>`;
+}
+async function resolveCoros(url) {
+  url = String(url || '').trim(); if (!/^https:\/\/(s|faq|t|www)\.coros\.com\//.test(url)) throw new Error('Това не е връзка от COROS.');
+  let long = url;
+  for (let i = 0; i < 4 && !/[?&]id=[^&]+/.test(long); i++) {
+    const r = await get(long, { noRedirect: true }); const loc = r.headers.location;
+    if (loc) { long = new URL(loc, long).toString(); continue; }
+    const m = r.body.toString('utf8').match(/https:\/\/faq\.coros\.com\/share\/sport-live\?[^"'<>\s]+/); if (m) { long = m[0].replace(/&amp;/g, '&'); continue; } break;
+  }
+  if (!/[?&]id=[^&]+/.test(long) || !/[?&]key=[^&]+/.test(long)) throw new Error('Не успях да отворя връзката – провери я.');
+  return long;
+}
+const body = req => new Promise(r => { let b = ''; req.on('data', d => { b += d; if (b.length > 1e5) req.destroy(); }); req.on('end', () => r(new URLSearchParams(b))); });
+const okKey = (q, req) => ADMIN_KEY && (q.get('key') === ADMIN_KEY || (req.headers.cookie || '').includes('mk=' + ADMIN_KEY));
+
+http.createServer(async (req, res) => {
+  const u = new URL(req.url, 'http://x'), q = u.searchParams;
+  const send = (code, type, b, h) => { res.writeHead(code, Object.assign({ 'Content-Type': type, 'Cache-Control': 'no-store' }, h || {})); res.end(b); };
+  try {
+    if (u.pathname === '/api/live') {
+      if (q.get('setlive')) {   // от run.html?set=1 – само връзки на COROS
+        try { cfg.liveUrl = await resolveCoros(q.get('setlive')); saveCfg(); setTimeout(poll, 100); return send(200, 'application/json', JSON.stringify({ ok: true, msg: 'Връзката е запазена. Щом пуснеш live track, ще се появи.' })); }
+        catch (e) { return send(200, 'application/json', JSON.stringify({ ok: false, msg: e.message })); }
+      }
+      if (Date.now() - lastPoll > 120000) await poll().catch(() => {});
+      return send(200, 'application/json; charset=utf-8', JSON.stringify(await liveJson(q)), { 'Access-Control-Allow-Origin': '*' });
+    }
+    if (u.pathname === '/admin') {
+      if (!okKey(q, req)) return send(403, 'text/plain; charset=utf-8', 'Нужен е ключ: /admin?key=…');
+      const ck = { 'Set-Cookie': `mk=${ADMIN_KEY}; Path=/admin; Max-Age=31536000; HttpOnly; Secure; SameSite=Strict` };
+      if (req.method === 'POST') {
+        const f = await body(req); let msg = 'Запазено.';
+        cfg.emails = String(f.get('emails') || '').split(/[\s,;]+/).map(x => x.trim()).filter(x => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+        cfg.notify = !!f.get('notify'); cfg.race = String(f.get('race') || '').trim();
+        const lv = String(f.get('live') || '').trim();
+        if (lv && lv !== cfg.liveUrl) { try { cfg.liveUrl = await resolveCoros(lv); setTimeout(poll, 100); } catch (e) { msg = 'Грешка: ' + e.message; } }
+        delete cfg.mailErr; saveCfg();
+        if (f.get('a') === 'test') { try { await smtpSend(cfg.emails, 'Пробен имейл – Мишо на живо', `<p>Така ще изглежда имейлът.</p><p><a href="${link()}">Следи го на живо →</a></p>`, 'Пробен имейл. ' + link()); msg = 'Запазено. Пробният имейл е изпратен до ' + cfg.emails.length + ' адреса.'; } catch (e) { msg = 'Грешка с имейла: ' + e.message; cfg.mailErr = e.message; saveCfg(); } }
+        return send(200, 'text/html; charset=utf-8', adminHtml(msg), ck);
+      }
+      return send(200, 'text/html; charset=utf-8', adminHtml(''), ck);
+    }
+    // страници: / → тренировка или състезание; останалото – от GitHub
+    let p = u.pathname;
+    if ((p === '/' || p === '/live.html') && !q.get('race') && cfg.race && !q.get('set')) { res.writeHead(302, { Location: '/?race=' + encodeURIComponent(cfg.race) }); return res.end(); }
+    if (p === '/' || p === '/index.html') p = q.get('race') ? '/live.html' : '/run.html';
+    if (!/^\/[\w.-]+\.(html|png|jpg|svg|ico|webmanifest|json)$/.test(p) || /manifest|sw\.js/.test(p)) return send(404, 'text/plain', 'not found');
+    const c = await page(p);
+    if (!c) return send(502, 'text/plain; charset=utf-8', 'Страницата не се зарежда в момента – опитай след малко.');
+    return send(200, c.type || 'text/html; charset=utf-8', c.body, { 'Cache-Control': 'public, max-age=60' });
+  } catch (e) { log('req', e.message); send(500, 'text/plain', 'error'); }
+}).listen(PORT, '127.0.0.1', () => log('misho-live на порт', PORT));
