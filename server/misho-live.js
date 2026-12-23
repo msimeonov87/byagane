@@ -234,6 +234,25 @@ async function raceCfg(race) {
   return cfgCache[race] || {};
 }
 
+// пунктове на състезанията от плана (задават се в /admin; времената идват от плана = прогнозата по формата)
+function realTest(race, plan) {
+  const km = +plan.km || 0, list = ((cfg.cps || {})[race] || []).filter(c => c.k > 0 && c.k < km).sort((a, b) => a.k - b.k);
+  return { cps: list.map(c => [c.n || ('Пункт ' + c.k), c.k]).concat([['Финал', km]]), start: 0, km, real: true };
+}
+function planAt(plan, k) {   // секунди от старта до км k по плана (линейно между точките)
+  const s = (plan && plan.segs) || []; if (!s.length) return null;
+  for (let i = 1; i < s.length; i++) if (s[i][0] >= k) { const a = s[i - 1], b = s[i]; return a[1] + (b[1] - a[1]) * (k - a[0]) / Math.max(1e-9, b[0] - a[0]); }
+  return s[s.length - 1][1];
+}
+const hmsS = x => { x = Math.round(x || 0); return Math.floor(x / 3600) + ':' + String(Math.floor(x % 3600 / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
+let ubCache = null;
+async function ubCps() {   // пунктовете на Ultrabalaton са в самата страница – чета ги оттам
+  const c = await page('/live.html'); if (!c) return ubCache;
+  const t = c.body.toString('utf8'), m = t.match(/cps:\[(\[[^;]*?\])\]\}/), o = t.match(/officialKm:([\d.]+),trackKm:([\d.]+)/);
+  try { ubCache = { cps: JSON.parse('[' + m[1].replace(/'/g, '"') + ']'), scale: o ? (+o[2]) / (+o[1]) : 1 }; } catch (e) {}
+  return ubCache;
+}
+
 // ── отговор, като този на Apps Script ──
 async function liveJson(q) {
   const res = Object.assign({ ok: true, now: Math.round(Date.now() / 1000) }, core);
@@ -243,7 +262,11 @@ async function liveJson(q) {
   const since = +q.get('since') || 0; res.track = st.simp.filter(p => p[2] > since);
   delete res.trip;
   const race = q.get('race');
-  if (race) { const c = await raceCfg(race); res.plan = c.plan || null; if (c.test) res.test = c.test; if (!since) res.route = c.route || null; }
+  if (race) {
+    const c = await raceCfg(race); res.plan = c.plan || null; if (c.test) res.test = c.test; if (!since) res.route = c.route || null;
+    // състезание от плана (без Ultrabalaton – неговите пунктове са в страницата): пунктовете от /admin, стартът – от часовника
+    if (!c.test && c.plan && race !== 'Ultrabalaton') res.test = realTest(race, c.plan);
+  }
   return res;
 }
 
@@ -257,7 +280,7 @@ async function page(p) {
 }
 
 // ── /admin ──
-function adminHtml(msg) {
+function adminHtml(msg, planHtml) {
   const e = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   return `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Настройки – Мишо на живо</title>
 <style>body{font:16px system-ui;max-width:640px;margin:20px auto;padding:0 14px}label{display:block;margin:14px 0 4px;font-weight:600}input,textarea{width:100%;font:16px system-ui;padding:8px;box-sizing:border-box}button{font:16px system-ui;padding:10px 16px;margin-top:14px}.m{background:#eef7ee;padding:8px}.e{background:#fdecea;padding:8px}small{color:#666}</style>
@@ -270,7 +293,10 @@ function adminHtml(msg) {
 <small>Обикновено го остави празно: в деня на състезание (от „Сезон“, „Тест на живо“ с дата или зададено долу) страницата и имейлът водят към него сами. Днес: <b>${e(datedRace() || 'обикновена тренировка')}</b>. Връзката в имейла сега: ${e(link())}</small><br>
 <button name=a value=save>Запази</button> <button name=a value=test>Запази и прати пробен имейл</button>
 </form>
-<h2 style="margin-top:32px">Състезания</h2>
+<h2 style="margin-top:32px">Състезания от плана</h2>
+<p><small>Взимат се от таблицата („Сезон“ и „Тест на живо“) на всеки 2 минути. Времето до всеки пункт е по плана – т.е. по прогнозата за формата ти, която се обновява сама всеки час. В деня на състезанието страницата и имейлът водят към него сами.</small></p>
+${planHtml || ''}
+<h2 style="margin-top:32px">Пробни състезания, зададени тук</h2>
 <p><small>Тук задаваш пробни състезания: трак (GPX), целево време и пунктове. Времето до всеки пункт се смята по разстоянието. Състезанията от таблицата (Ultrabalaton и др.) работят както досега.</small></p>
 ${Object.keys(myRaces).length ? '<ul>' + Object.keys(myRaces).map(n => `<li><b>${e(n)}</b> · ${e(myRaces[n].target || '—')} · ${(+myRaces[n].km || 0).toFixed(1)} км · ${(myRaces[n].cps || []).length} пункта · ${e(myRaces[n].date ? myRaces[n].date.split('-').reverse().join('.') : 'без дата')} — <a href="/?race=${encodeURIComponent(n)}" target=_blank>страница</a> · <a href="#" data-edit="${e(n)}">промени</a></li>`).join('') + '</ul>' : '<p><small>Още няма.</small></p>'}
 <div id=ed style="border:1px solid #ddd;padding:12px;border-radius:8px">
@@ -320,6 +346,37 @@ async function resolveCoros(url) {
 const body = req => new Promise(r => { let b = ''; req.on('data', d => { b += d; if (b.length > 1e5) req.destroy(); }); req.on('end', () => r(new URLSearchParams(b))); });
 const okKey = (q, req) => ADMIN_KEY && (q.get('key') === ADMIN_KEY || (req.headers.cookie || '').includes('mk=' + ADMIN_KEY));
 
+async function planSection() {
+  const e = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const td = today(), rows = (sheetList.races || []).filter(r => r.date >= td).sort((a, b) => a.date < b.date ? -1 : 1);
+  if (!rows.length) return '<p><small>Няма предстоящи състезания в плана.</small></p>';
+  let h = '';
+  for (const r of rows) {
+    const c = await raceCfg(r.name), plan = c.plan, km = plan ? +plan.km : (c.test ? c.test.km : 0);
+    let cps, scale = 1, editable = false;
+    if (c.test) cps = c.test.cps;
+    else if (r.name === 'Ultrabalaton') { const u = await ubCps(); cps = u ? u.cps : []; scale = u ? u.scale : 1; }
+    else { cps = realTest(r.name, plan || { km }).cps; editable = true; }
+    const date = r.date.split('-').reverse().join('.'), tot = plan ? hmsS(plan.total) : '—';
+    const warn = [];
+    if (!c.route) warn.push('няма качен трак (приложението → Сезон → ' + e(r.name) + ' → „Качи маршрута (GPX)“) – без него няма карта и профил');
+    if (editable && cps.length < 2) warn.push('няма пунктове – добави ги долу');
+    h += `<div style="border:1px solid #ddd;border-radius:8px;padding:10px 12px;margin:10px 0">
+<b>${e(r.name)}</b> · ${date}${r.date === td ? ' · <b style="color:#1a7f37">днес</b>' : ''}${r.test ? ' · пробно' : ''} · ${km ? (+km).toFixed(1) + ' км' : '—'} · финал по план <b>${tot}</b> · трак ${c.route ? '✓ ' + (+c.route.len).toFixed(1) + ' км' : '✗'} — <a href="/?race=${encodeURIComponent(r.name)}" target=_blank>страница</a>
+${warn.length ? '<div style="color:#b35c00;margin-top:4px">⚠ ' + warn.join('<br>⚠ ') + '</div>' : ''}
+<table style="width:100%;border-collapse:collapse;margin-top:6px;font-size:15px"><tr style="color:#666"><td>Пункт</td><td style="text-align:right">км</td><td style="text-align:right">по план</td></tr>
+${cps.map(p => { const t = plan ? planAt(plan, p[1] * scale) : null; return `<tr style="border-top:1px solid #eee"><td>${e(p[0])}</td><td style="text-align:right">${(+p[1]).toFixed(1)}</td><td style="text-align:right">${t != null ? hmsS(t) : '—'}</td></tr>`; }).join('')}
+</table>
+${editable ? `<details style="margin-top:6px"><summary style="cursor:pointer;color:#1e6fd9">Промени пунктовете</summary>
+<textarea data-cps="${e(r.name)}" rows=5 placeholder="по един на ред: име; км  (напр. Кумата; 18,5)">${e(((cfg.cps || {})[r.name] || []).map(x => x.n + '; ' + String(x.k).replace('.', ',')).join('\n'))}</textarea>
+<button type=button data-savecps="${e(r.name)}">Запази пунктовете</button> <span data-msg="${e(r.name)}"></span></details>` : (r.name === 'Ultrabalaton' ? '<small>Пунктовете на Ultrabalaton са официалните контролни точки.</small>' : (r.test ? '<small>Пробното се променя в приложението (Сезон → Тест на живо).</small>' : ''))}
+</div>`;
+  }
+  return h + `<script>document.addEventListener('click',async ev=>{const n=ev.target.dataset&&ev.target.dataset.savecps;if(n==null)return;const ta=[...document.querySelectorAll('textarea[data-cps]')].find(t=>t.dataset.cps===n),m=[...document.querySelectorAll('[data-msg]')].find(t=>t.dataset.msg===n);
+const cps=ta.value.split(/\\r?\\n/).map(l=>l.split(/[;\t]/)).filter(x=>x.length>=2).map(x=>({n:x[0].trim(),k:+String(x[1]).trim().replace(',','.')})).filter(x=>x.k>0);
+m.textContent='Записвам…';const r=await fetch('/admin/cps',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({race:n,cps})});const j=await r.json();m.textContent=j.ok?'✓ Запазено.':'Грешка';if(j.ok)setTimeout(()=>location.reload(),500)})</script>`;
+}
+
 http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x'), q = u.searchParams;
   const send = (code, type, b, h) => { res.writeHead(code, Object.assign({ 'Content-Type': type, 'Cache-Control': 'no-store' }, h || {})); res.end(b); };
@@ -331,6 +388,13 @@ http.createServer(async (req, res) => {
       }
       if (Date.now() - lastPoll > 120000) await poll().catch(() => {});
       return send(200, 'application/json; charset=utf-8', JSON.stringify(await liveJson(q)), { 'Access-Control-Allow-Origin': '*' });
+    }
+    if (u.pathname === '/admin/cps' && req.method === 'POST') {
+      if (!okKey(q, req)) return send(403, 'application/json', '{"ok":false}');
+      const raw = await new Promise(r => { let b = ''; req.on('data', d => { b += d; if (b.length > 1e5) req.destroy(); }); req.on('end', () => r(b)); });
+      let o; try { o = JSON.parse(raw); } catch (e) { return send(400, 'application/json', '{"ok":false}'); }
+      cfg.cps = cfg.cps || {}; cfg.cps[String(o.race).slice(0, 60)] = (o.cps || []).filter(c => +c.k > 0).map(c => ({ n: String(c.n || '').slice(0, 40), k: +c.k })).slice(0, 80);
+      saveCfg(); return send(200, 'application/json', '{"ok":true}');
     }
     if (u.pathname === '/admin/race' && req.method === 'POST') {
       if (!okKey(q, req)) return send(403, 'application/json', '{"ok":false,"msg":"ключ"}');
@@ -357,9 +421,9 @@ http.createServer(async (req, res) => {
         if (lv && lv !== cfg.liveUrl) { try { cfg.liveUrl = await resolveCoros(lv); setTimeout(poll, 100); } catch (e) { msg = 'Грешка: ' + e.message; } }
         delete cfg.mailErr; saveCfg();
         if (f.get('a') === 'test') { try { await smtpSend(cfg.emails, 'Пробен имейл – Мишо на живо', `<p>Така ще изглежда имейлът.</p><p><a href="${link()}">Следи го на живо →</a></p>`, 'Пробен имейл. ' + link()); msg = 'Запазено. Пробният имейл е изпратен до ' + cfg.emails.length + ' адреса.'; } catch (e) { msg = 'Грешка с имейла: ' + e.message; cfg.mailErr = e.message; saveCfg(); } }
-        return send(200, 'text/html; charset=utf-8', adminHtml(msg), ck);
+        return send(200, 'text/html; charset=utf-8', adminHtml(msg, await planSection()), ck);
       }
-      return send(200, 'text/html; charset=utf-8', adminHtml(''), ck);
+      return send(200, 'text/html; charset=utf-8', adminHtml('', await planSection()), ck);
     }
     // страници: / → тренировка или състезание; останалото – от GitHub
     let p = u.pathname;

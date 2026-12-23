@@ -168,8 +168,8 @@ async function load(){
     const p=ROUTE?routeAt(DEMO*ROUTE.len/RACE.trackKm):[46.94,17.89];
     Object.assign(j,{status:1,detail:{km:DEMO},gpsKm:DEMO,marks:mk,step:st,last:{lat:p[0],lng:p[1],t:Math.round(tt/1000)},track:[]});
     document.getElementById('title').textContent=RACE.name+' – показно (км '+DEMO+')'}
-  if(j.test&&!RACE.isTest){RACE.isTest=true;RACE.tz=Intl.DateTimeFormat().resolvedOptions().timeZone;RACE.cps=j.test.cps||[];RACE.officialKm=RACE.trackKm=j.test.km||0;RACE.start=j.test.start||0;
-    document.getElementById('sub').textContent='Мишо · пробно състезание'+(RACE.trackKm?' · '+km1(RACE.trackKm)+' км':'')}
+  if(j.test&&!RACE.isTest){RACE.isTest=true;RACE.isReal=!!j.test.real;RACE.tz=Intl.DateTimeFormat().resolvedOptions().timeZone;RACE.cps=j.test.cps||[];RACE.officialKm=RACE.trackKm=j.test.km||0;RACE.start=j.test.start||0;
+    document.getElementById('sub').textContent=(RACE.isReal?'Мишо':'Мишо · пробно състезание')+(RACE.trackKm?' · '+km1(RACE.trackKm)+' км':'')}
   // следата: идват само точките след SINCE; последните 30 мин се презаписват всеки път (COROS още ги слива)
   TRACK=TRACK.filter(p=>p[2]<=SINCE).concat((j.track||[]).filter(p=>p[2]>SINCE));
   {const s0=j.detail&&j.detail.startMs?Math.floor(j.detail.startMs/1000):0;if(s0&&!DEMO)TRACK=TRACK.filter(p=>p[2]>=s0);TRACK.sort((a,b)=>a[2]-b[2])} // само точките от текущото бягане (не и от предишно)
@@ -210,7 +210,7 @@ async function load(){
   const nx=cps.find(c=>!c.pt), lastCp=[...cps].reverse().find(c=>c.pt);
   // горна карта
   let h='';
-  if(RACE.isTest&&!RACE.start&&!live){h=`<div class="mute">Пробно състезание</div><div class="big">Стартът е, когато Мишо пусне часовника</div><div class="mute">цел ${plan&&plan.total?hms(plan.total):'—'} за ${km1(RACE.trackKm||0)} км</div>`}
+  if(RACE.isTest&&!RACE.start&&!live){h=`<div class="mute">${RACE.isReal?'Състезание':'Пробно състезание'}</div><div class="big">Стартът е, когато Мишо пусне часовника</div><div class="mute">${RACE.isReal?'по план':'цел'} ${plan&&plan.total?hms(plan.total):'—'} за ${km1(RACE.trackKm||0)} км</div>`}
   else if(!started&&!live){h=`<div class="mute">Стартът е</div><div class="big">${new Intl.DateTimeFormat('bg-BG',{timeZone:RACE.tz,day:'numeric',month:'long'}).format(start)}, ${fmtT(start)}</div><div class="mute">${(start-NOW())>172800e3?'след '+Math.ceil((start-NOW())/864e5)+' дни':'остават '+cd(start)} · прогноза ${plan&&plan.total?hm(plan.total):'—'} ч</div>`}
   else if(!live){h=`<div class="big">Проследяването не е активно</div><div class="mute">Последно: ${kmNow?km1(kmNow)+' км'+(j.last?' в '+fmtT(j.last.t*1000):''):'няма данни'}</div>`}
   else{const d=elapsed-pNow;const age=(NOW()-tNow)/60000;
