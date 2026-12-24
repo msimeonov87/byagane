@@ -293,7 +293,7 @@ function adminHtml(msg, planHtml) {
 <small>Обикновено го остави празно: в деня на състезание (от „Сезон“, „Тест на живо“ с дата или зададено долу) страницата и имейлът водят към него сами. Днес: <b>${e(datedRace() || 'обикновена тренировка')}</b>. Връзката в имейла сега: ${e(link())}</small><br>
 <button name=a value=save>Запази</button> <button name=a value=test>Запази и прати пробен имейл</button>
 </form>
-<h2 style="margin-top:32px">Състезания от плана</h2>
+<h2 style="margin-top:32px">Предстоящи състезания от плана</h2>
 <p><small>Взимат се от таблицата („Сезон“ и „Тест на живо“) на всеки 2 минути. Времето до всеки пункт е по плана – т.е. по прогнозата за формата ти, която се обновява сама всеки час. В деня на състезанието страницата и имейлът водят към него сами.</small></p>
 ${planHtml || ''}
 <h2 style="margin-top:32px">Пробни състезания, зададени тук</h2>
@@ -362,7 +362,7 @@ async function planSection() {
     if (!c.route) warn.push('няма качен трак (приложението → Сезон → ' + e(r.name) + ' → „Качи маршрута (GPX)“) – без него няма карта и профил');
     if (editable && cps.length < 2) warn.push('няма пунктове – добави ги долу');
     h += `<div style="border:1px solid #ddd;border-radius:8px;padding:10px 12px;margin:10px 0">
-<b>${e(r.name)}</b> · ${date}${r.date === td ? ' · <b style="color:#1a7f37">днес</b>' : ''}${r.test ? ' · пробно' : ''} · ${km ? (+km).toFixed(1) + ' км' : '—'} · финал по план <b>${tot}</b> · трак ${c.route ? '✓ ' + (+c.route.len).toFixed(1) + ' км' : '✗'} — <a href="/?race=${encodeURIComponent(r.name)}" target=_blank>страница</a>
+<b>${e(r.name)}</b> · ${date}${(() => { const n = Math.round((Date.parse(r.date) - Date.parse(td)) / 864e5); return n === 0 ? ' · <b style="color:#1a7f37">днес – активно</b>' : ' · <span style="color:#666">' + (n === 1 ? 'утре' : 'след ' + n + ' дни') + ' – още не е активно</span>'; })()}${r.test ? ' · пробно' : ''} · ${km ? (+km).toFixed(1) + ' км' : '—'} · финал по план <b>${tot}</b> · трак ${c.route ? '✓ ' + (+c.route.len).toFixed(1) + ' км' : '✗'} — <a href="/?race=${encodeURIComponent(r.name)}" target=_blank>страница</a>
 ${warn.length ? '<div style="color:#b35c00;margin-top:4px">⚠ ' + warn.join('<br>⚠ ') + '</div>' : ''}
 <table style="width:100%;border-collapse:collapse;margin-top:6px;font-size:15px"><tr style="color:#666"><td>Пункт</td><td style="text-align:right">км</td><td style="text-align:right">по план</td></tr>
 ${cps.map(p => { const t = plan ? planAt(plan, p[1] * scale) : null; return `<tr style="border-top:1px solid #eee"><td>${e(p[0])}</td><td style="text-align:right">${(+p[1]).toFixed(1)}</td><td style="text-align:right">${t != null ? hmsS(t) : '—'}</td></tr>`; }).join('')}
