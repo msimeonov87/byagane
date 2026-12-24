@@ -240,7 +240,8 @@ function realTest(race, plan) {
   return { cps: list.map(c => [c.n || ('Пункт ' + c.k), c.k]).concat([['Финал', km]]), start: 0, km, real: true };
 }
 function planAt(plan, k) {   // секунди от старта до км k по плана (линейно между точките)
-  const s = (plan && plan.segs) || []; if (!s.length) return null;
+  let s = (plan && plan.segs) || []; if (!s.length) return null;
+  if (plan.km && plan.total && s[s.length - 1][0] < plan.km) s = s.concat([[+plan.km, +plan.total]]);   // последната точка (финалът) я няма в участъците
   for (let i = 1; i < s.length; i++) if (s[i][0] >= k) { const a = s[i - 1], b = s[i]; return a[1] + (b[1] - a[1]) * (k - a[0]) / Math.max(1e-9, b[0] - a[0]); }
   return s[s.length - 1][1];
 }
