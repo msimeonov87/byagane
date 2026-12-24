@@ -699,7 +699,7 @@ function fcastHtml(){
 }
 // ---------- recovery charts ----------
 function recCharts(){
-  const rows=recov.slice(1).filter(r=>pd(r[0])).slice(-30);
+  const rows=recov.slice(1).filter(r=>pd(r[0])).sort((a,b)=>pd(a[0])-pd(b[0])).slice(-30);
   if(rows.length<2)return '';
   const P=(i)=>rows.map(r=>({x:+pd(r[0]),y:num(r[i])})).filter(p=>p.y);
   charts.hrv={kind:'line',series:[{pts:P(3),color:'var(--acct)',band:rows.filter(r=>num(r[4])).map(r=>({x:+pd(r[0]),lo:num(r[4]),hi:num(r[5])}))}],fmtY:v=>Math.round(v)};
