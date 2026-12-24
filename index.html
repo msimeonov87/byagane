@@ -278,8 +278,8 @@ const TM_SUF=' · НА ПЪТЕКА (скоростта е по POD)';
 const inc1=str=>String(str).replace(/км\/ч/g,'км/ч на 1%');
 function treadmillize(x){
   const t=String(x.D),z=zoneOf(x.F),G=num(x.G);
-  const strip=s=>String(s||'').replace(/ · след бягането:[\s\S]*$/,'').replace(/ · общо ≈[\s\S]*$/,'');
-  const after=(String(x.E).match(/ · след бягането:[\s\S]*$/)||[''])[0];
+  const strip=s=>String(s||'').replace(/(?: · след бягането:|\nВечерта – )[\s\S]*$/,'').replace(/ · общо ≈[\s\S]*$/,'');
+  const after=(String(x.E).match(/(?: · след бягането:|\nВечерта – )[\s\S]*$/)||[''])[0];
   // правила за пътека (01.12.2026): без интервали, една скорост и един наклон през цялото бягане
   const ramp='; първите 3–4 мин постепенно стигаш до скоростта, после не я сменяш';
   if(/^Баири/.test(t)){
