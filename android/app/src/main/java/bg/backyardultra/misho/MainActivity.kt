@@ -42,6 +42,10 @@ class MainActivity : Activity() {
     private lateinit var info: TextView
     private lateinit var idIn: EditText
     private lateinit var srvIn: EditText
+    private lateinit var warn: TextView
+    private lateinit var upd: Button
+    private lateinit var race: TextView
+    private lateinit var modeBtn: Button
     private var photoFile: File? = null
 
     private val YEL = Color.parseColor("#FFD60A"); private val INK = Color.parseColor("#1D1D1B"); private val SOFT = Color.parseColor("#2A2A27")
@@ -58,11 +62,17 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(-1, dp(h)).apply { topMargin = dp(10) } }
 
         root.addView(tv("Мишо на живо", 26f, YEL, true))
+        warn = tv("", 15f, Color.WHITE, true).apply { background = round(Color.parseColor("#8B1A1A"), 12); setPadding(dp(12), dp(10), dp(12), dp(10)); visibility = View.GONE; setOnClickListener { bgLocation() } }
+        root.addView(warn, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        upd = btn("", Color.parseColor("#1E6FD9")) {}.apply { visibility = View.GONE }; root.addView(upd)
+        race = tv("", 15f, YEL).apply { setPadding(0, dp(10), 0, 0); visibility = View.GONE }; root.addView(race)
         status = tv("", 18f).apply { setPadding(0, dp(14), 0, dp(6)) }; root.addView(status)
         info = tv("", 14f, Color.parseColor("#B8B8B0")); root.addView(info)
         big = btn("▶  СТАРТ", YEL, INK, 96) { toggle() }.apply { textSize = 26f; typeface = Typeface.DEFAULT_BOLD }; root.addView(big)
         root.addView(btn("📷  Снимка на трасето") { takePhoto() })
-        root.addView(btn("🌍  Отвори страницата на живо") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Store.server(this)))) })
+        root.addView(btn("🌍  Отвори страницата на живо") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(todayLink ?: Store.server(this)))) })
+        root.addView(btn("🔗  Сподели връзката") { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Следи ме на живо: " + (todayLink ?: Store.server(this))), "Сподели връзката")) })
+        modeBtn = btn("") { val p = Store.prefs(this); p.edit().putBoolean("eco", !p.getBoolean("eco", false)).apply(); refresh(); if (TrackService.running) toast("Режимът се сменя при следващия старт") }; root.addView(modeBtn)
 
         root.addView(tv("Настройки за дълго бягане", 16f, YEL, true).apply { setPadding(0, dp(26), 0, 0) })
         root.addView(tv("Направи ги веднъж – иначе телефонът може да спре проследяването при заключен екран.", 13f, Color.parseColor("#B8B8B0")))
@@ -79,6 +89,24 @@ class MainActivity : Activity() {
         setContentView(ScrollView(this).apply { setBackgroundColor(INK); addView(root) })
         handleLink(intent)
         ui.post(loop)
+        io.execute { checkUpdate(); loadToday() }
+    }
+
+    @Volatile private var todayLink: String? = null
+    private fun loadToday() {   // днешното състезание от плана (сървърът го взима от таблицата)
+        val r = Net.req(Store.server(this) + "/api/today"); if (r.first != 200) return
+        try { val j = JSONObject(r.second); todayLink = j.optString("link").ifEmpty { null }
+            val n = j.optString("race"); ui.post { if (n.isNotEmpty()) { race.text = "🏁 Днес: $n – проследяването е за него"; race.visibility = View.VISIBLE } else race.visibility = View.GONE } } catch (e: Exception) {}
+    }
+    private fun checkUpdate() {   // нова версия в GitHub → бутон за сваляне
+        val r = Net.req("https://api.github.com/repos/msimeonov87/byagane/releases/tags/android"); if (r.first != 200) return
+        try {
+            val body = JSONObject(r.second).optString("body"); val m = Regex("Версия 1\\.(\\d+)").find(body) ?: return
+            val latest = m.groupValues[1].toInt()
+            val mine = if (Build.VERSION.SDK_INT >= 28) packageManager.getPackageInfo(packageName, 0).longVersionCode.toInt() else @Suppress("DEPRECATION") packageManager.getPackageInfo(packageName, 0).versionCode
+            if (latest > mine) ui.post { upd.text = "⬇  Има нова версия (1.$latest) – свали я"; upd.visibility = View.VISIBLE
+                upd.setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/msimeonov87/byagane/releases/download/android/misho-live.apk"))) } }
+        } catch (e: Exception) {}
     }
 
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); handleLink(i) }
@@ -106,6 +134,12 @@ class MainActivity : Activity() {
         val f = TrackService.lastFix
         val gps = if (!on) "" else if (f == null) "Търси GPS…" else "GPS ±%.0f м".format(f.accuracy)
         val sent = if (TrackService.lastSentMs > 0) "изпратено преди %d сек".format((System.currentTimeMillis() - TrackService.lastSentMs) / 1000) else ""
+        val eco = Store.prefs(this).getBoolean("eco", false)
+        modeBtn.text = if (eco) "🔋  Режим: икономичен (точка на минута) – смени" else "⚡  Режим: висока точност (за бягане) – смени"
+        val bgOk = Build.VERSION.SDK_INT < 29 || checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val batOk = (getSystemService(POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)
+        val w = listOfNotNull(if (!bgOk) "⚠ Местоположението не е „винаги“ – при заключен екран може да спре. Докосни за поправка." else null, if (!batOk) "⚠ Батерията е с ограничения – натисни „Батерия: без ограничения“ долу." else null)
+        warn.text = w.joinToString("\n"); warn.visibility = if (w.isEmpty()) View.GONE else View.VISIBLE
         info.text = listOf(gps, sent, if (TrackService.pend > 0) "чакат ${TrackService.pend} точки" else "", TrackService.lastErr, "🔋 $bat%").filter { it.isNotEmpty() }.joinToString("  ·  ")
     }
 
@@ -117,6 +151,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) need += Manifest.permission.POST_NOTIFICATIONS
         if (need.isNotEmpty()) { requestPermissions(need.toTypedArray(), 1); return }
         TrackService.start(this); ui.postDelayed({ refresh() }, 500)
+        if (!(getSystemService(POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)) ui.postDelayed({ battery() }, 1500)
     }
 
     override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, r: IntArray) {

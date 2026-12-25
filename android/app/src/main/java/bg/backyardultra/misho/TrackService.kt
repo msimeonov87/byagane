@@ -49,6 +49,7 @@ class TrackService : Service() {
     private val io = Executors.newSingleThreadExecutor()
     private var kept: Location? = null
     private var sending = false
+    private var eco = false
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -79,7 +80,8 @@ class TrackService : Service() {
 
     @SuppressLint("MissingPermission")
     private fun startGps() {
-        try { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 3000L, 0f, gps, ht.looper) }
+        eco = Store.prefs(this).getBoolean("eco", false)
+        try { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, if (eco) 60000L else 3000L, 0f, gps, ht.looper) }
         catch (e: Exception) { lastErr = "GPS: " + (e.message ?: "няма разрешение") }
     }
 
@@ -91,8 +93,9 @@ class TrackService : Service() {
         val k = kept
         val d = if (k == null) 0f else k.distanceTo(l)
         val dt = if (k == null) Long.MAX_VALUE else l.time - k.time
-        if (k != null && d < 15 && dt < 60000) return            // твърде близо – чака да се придвижи 15 м или да мине минута
-        if (k != null && d >= 15) km += d / 1000.0
+        if (!eco && k != null && d < 15 && dt < 60000) return
+        if (eco && k != null && dt < 50000) return            // твърде близо – чака да се придвижи 15 м или да мине минута
+        if (k != null && d >= 15 && l.accuracy <= 25) km += d / 1000.0
         kept = l
         val o = JSONObject().put("device_id", Store.id(this)).put("lat", l.latitude).put("lon", l.longitude)
             .put("timestamp", l.time / 1000.0).put("accuracy", if (l.hasAccuracy()) l.accuracy.toDouble() else 0.0)

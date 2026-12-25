@@ -581,6 +581,7 @@ http.createServer(async (req, res) => {
       if (!list.length) return send(403, 'text/plain', 'bad id');
       const n = phoneIn(list); return send(200, 'text/plain', 'ok ' + n);
     }
+    if (u.pathname === '/api/today') { const r = activeRace() || datedRace(); return send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, race: r || '', link: link() })); }
     if (u.pathname === '/api/msgs') { const sn = +q.get('since') || 0; return send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, msgs: msgs.filter(x => x.t >= sn).slice(-50) })); }
     if (u.pathname === '/loc/photo' && req.method === 'POST') {   // снимка от приложението (удостоверява се с идентификатора на телефона)
       const raw = await new Promise(r => { let b = ''; req.on('data', d => { b += d; if (b.length > 8e6) req.destroy(); }); req.on('end', () => r(b)); });

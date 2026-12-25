@@ -15,8 +15,18 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
+      - name: Signing key (kept in the Actions cache, never in the repo)
+        uses: actions/cache@v4
+        with:
+          path: android/app/ci.keystore
+          key: misho-signing-key-v1
+      - name: Create key if missing
+        working-directory: android/app
+        env: { KS_PASS: android }
+        run: test -f ci.keystore || keytool -genkeypair -keystore ci.keystore -storepass "$KS_PASS" -keypass "$KS_PASS" -alias misho -keyalg RSA -keysize 2048 -validity 20000 -dname "CN=Misho Live"
       - name: Build
         working-directory: android
+        env: { KS_PASS: android }
         run: gradle :app:assembleRelease --no-daemon --stacktrace
       - name: Publish
         env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
