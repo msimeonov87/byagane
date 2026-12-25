@@ -35,6 +35,7 @@ tr.done td{color:var(--mute)}tr.next td{background:#fff4e5;font-weight:600}
 <div id="rp"></div>
 <a class="btn" id="coros" target="_blank" rel="noopener">Картата на COROS ↗</a>
 <div id="setbox"></div>
+<div id="splits"></div>
 <div id="cheer"></div>
 <h2 id="cph">Пунктове</h2>
 <p class="mute" id="note"></p>
@@ -160,7 +161,7 @@ const BL={'Карта':L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{
     const tr=TRACK.map(p=>[p[0],p[1]]).concat(ll?[ll]:[]);
     if(!line){lineCase=L.polyline(tr,{color:'#3a3000',weight:9,opacity:.75,lineCap:'round',lineJoin:'round',smoothFactor:0}).addTo(map);line=L.polyline(tr,{color:'#ffd60a',weight:5,opacity:1,lineCap:'round',lineJoin:'round',smoothFactor:0}).addTo(map)}else{lineCase.setLatLngs(tr);line.setLatLngs(tr)}}
   if(ll){if(!mk){mkHalo=L.circleMarker(ll,{radius:16,stroke:false,fillColor:'#ffd60a',fillOpacity:.35,interactive:false}).addTo(map);mk=L.circleMarker(ll,{radius:10,color:'#1d1d1b',weight:3,fillColor:'#ffd60a',fillOpacity:1}).addTo(map)}else{mkHalo.setLatLng(ll);mk.setLatLng(ll)}}
-  drawPhotos(j.photos||[]);drawReplayBar();
+  drawPhotos(j.photos||[]);drawReplayBar();drawSplits(j);
   if(first){if(ll&&live)map.setView(ll,TEST||RUN?15:11);else if(routeLine)map.fitBounds(routeLine.getBounds(),{padding:[16,16]});else if(line)map.fitBounds(line.getBounds(),{padding:[20,20],maxZoom:15});else if(ll)map.setView(ll,14)}
 }
 function passAt(j,g){ // час (ms), когато е минат км g по GPS – от точните отметки на скрипта
@@ -185,6 +186,14 @@ function drawMsgs(M){const el=document.getElementById('cheer');if(!el||!OWN||!M)
       try{const r=await (await fetch('/api/msg',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({n,m})})).json();o.textContent=r.ok?'✓ Изпратено':(r.msg||'Грешка');if(r.ok){document.getElementById('cm').value='';load()}}catch(e){o.textContent='Няма връзка.'}}}
   const k=M.map(x=>x.id).join(',');if(k===MSGK)return;MSGK=k;
   document.getElementById('ml').innerHTML=M.length?M.slice().reverse().slice(0,40).map(x=>`<div class="msg${x.me?' me':''}"><b>${esc(x.n)}</b> <span class="mute">${fmtD(x.t*1000)}</span><br>${esc(x.m).replace(/\n/g,'<br>')}</div>`).join(''):'<p class="mute" style="margin:0">Още няма съобщения – бъди първи.</p>'}
+// ── по километри: време и пейс на всеки км (от отметките на сървъра на всеки 0,25 км) ──
+let SPK='';
+function drawSplits(j){const el=document.getElementById('splits');if(!el||DEMO)return;const st=j.step||0.25,M=j.marks||[],per=Math.round(1/st);
+  const t0=j.detail&&j.detail.startMs?j.detail.startMs/1000:(TRACK.length?TRACK[0][2]:null);if(!t0||M.length<per){el.innerHTML='';return}
+  const n=Math.floor(M.length/per),k=n+':'+M[M.length-1];if(k===SPK)return;SPK=k;let rows='',prev=t0,best=1e9;const S=[];
+  for(let i=1;i<=n;i++){const t=M[i*per-1],d=t-prev;S.push([i,d,t-t0]);if(d<best)best=d;prev=t}
+  rows=S.map(([i,d,c])=>`<tr${d===best?' style="font-weight:600"':''}><td>${i}</td><td class="n">${pfmt(d)}</td><td class="n">${hms(c)}</td></tr>`).join('');
+  el.innerHTML=`<details class="card"${n<=30?' open':''}><summary style="cursor:pointer"><b>По километри</b> <span class="mute">· ${n} км · най-бърз ${pfmt(best)} мин/км</span></summary><table style="margin-top:6px"><tr class="mute"><td>Км</td><td class="n">Пейс (мин/км)</td><td class="n">Време от старта</td></tr>${rows}</table><p class="mute" style="margin:6px 0 0">Пейсът е по GPS следата.</p></details>`}
 // ── повторение на бягането ──
 let RP={on:false,t:0,sp:300,timer:0,mk:null,cum:null};
 function rpCum(){const c=[0];for(let i=1;i<TRACK.length;i++)c.push(c[i-1]+hav(TRACK[i-1],TRACK[i]));return c}
