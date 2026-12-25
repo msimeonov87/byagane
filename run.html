@@ -247,7 +247,8 @@ async function load(){
       document.getElementById('map').style.display='none';return}
     const el=live&&st?(NOW()-st)/1000:sec, pace=has&&el?hms(el/km).replace(/^0:/,''):'—';
     let h;
-    if(!has)h='<div class="big">Още няма бягане</div><div class="mute">Щом Мишо пусне проследяването, тук ще се появи къде е.</div>';
+    if(!has&&live&&st)h=`<div class="big">Мишо тръгна</div><div class="mute">Проследяването е пуснато преди <span class="clk" data-from="${st}">${hms((NOW()-st)/1000)}</span> – чака първите метри по трасето.${battTxt(j)}</div>`;
+    else if(!has)h='<div class="big">Още няма бягане</div><div class="mute">Щом Мишо пусне проследяването, тук ще се появи къде е.</div>';
     else h=`<div class="row"><div><div class="mute">Пробягани</div><div class="big">${km1(km)} км</div></div>
       <div><div class="mute">${live?'Време от старта':'Време'}</div><div class="big ${live&&st?'clk':''}" ${live&&st?`data-from="${st}"`:''}>${live&&st?hms((NOW()-st)/1000):hms(sec)}</div></div>
       <div><div class="mute">Среден пейс</div><div class="big">${pace}</div><div class="mute">мин/км${live?' · сега '+nowPace():''}</div></div></div>
