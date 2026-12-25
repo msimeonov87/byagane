@@ -175,7 +175,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;',
 // ── снимки по трасето ──
 let phLayer=null,phIds='';
 function drawPhotos(P){if(!map)return;const ids=P.map(x=>x.id).join(',');if(ids===phIds)return;phIds=ids;if(phLayer)phLayer.remove();
-  phLayer=L.layerGroup(P.map(x=>L.marker([x.lat,x.lng],{icon:L.divIcon({className:'ph',html:'📷',iconSize:[22,22],iconAnchor:[11,11]})}).bindPopup(`<div class="phpop"><a href="/photo/${x.id}.jpg" target="_blank"><img src="/photo/${x.id}.jpg" alt=""></a>${x.c?'<div style="margin-top:4px">'+esc(x.c)+'</div>':''}<div class="mute" style="font-size:12px">${fmtD(x.t*1000)}</div></div>`,{maxWidth:260}))).addTo(map)}
+  phLayer=L.layerGroup(P.map(x=>L.marker([x.lat,x.lng],{icon:L.divIcon({className:'ph',html:'📷',iconSize:[22,22],iconAnchor:[11,11]})}).bindPopup(`<div class="phpop"><a href="/photo/${x.id}.jpg" target="_blank"><img src="/photo/${x.id}.jpg" alt=""></a>${x.c?'<div style="margin-top:4px">'+esc(x.c)+'</div>':''}<div class="mute" style="font-size:12px">${fmtD(x.t*1000)}${x.k!=null?' · км '+km1(x.k):''}</div></div>`,{maxWidth:260}))).addTo(map)}
 // ── съобщения от следящите ──
 let MSGK=null;
 function drawMsgs(M){const el=document.getElementById('cheer');if(!el||!OWN||!M)return;

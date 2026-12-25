@@ -454,7 +454,8 @@ function savePhoto(o) {
   const ll = isFinite(+o.lat) && isFinite(+o.lng) && (+o.lat || +o.lng) ? [+o.lat, +o.lng] : posAt(t);
   if (!ll) return { ok: false, msg: 'още няма следа – пусни проследяването' };
   const id = crypto.randomBytes(6).toString('hex'); fs.writeFileSync(path.join(PH, id + '.jpg'), buf);
-  photos.push({ id, t, lat: Math.round(ll[0] * 1e6) / 1e6, lng: Math.round(ll[1] * 1e6) / 1e6, c: String(o.c || '').slice(0, 120) }); writeJ('photos.json', photos.slice(-300));
+  const km = st.s0 && t >= st.s0 ? Math.round(st.marks.filter(m => m <= t).length * STEP * 10) / 10 : null;
+  photos.push({ id, t, lat: Math.round(ll[0] * 1e6) / 1e6, lng: Math.round(ll[1] * 1e6) / 1e6, c: String(o.c || '').slice(0, 120), k: km }); writeJ('photos.json', photos.slice(-300));
   return { ok: true };
 }
 function upHtml() {
