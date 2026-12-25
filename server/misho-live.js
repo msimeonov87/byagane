@@ -384,6 +384,10 @@ async function checkAlarms() {
     if (phone.batt <= 15 && !st.battAl) { st.battAl = 1; dirty = true; await alarmMail('🔋 Телефонът на Мишо е на ' + phone.batt + '%', `<p>Батерията на телефона, от който идва проследяването, е <b>${phone.batt}%</b>. Ако падне, страницата спира да се обновява.</p><p><a href="${L2}">Страницата на живо</a></p>`, `Батерията на телефона е ${phone.batt}%. ${L2}`); }
     else if (phone.batt >= 30 && st.battAl) { st.battAl = 0; dirty = true; }
   }
+  if (phone.watch != null && now - phone.t < 900) {
+    if (phone.watch <= 15 && !st.watchAl) { st.watchAl = 1; dirty = true; await alarmMail('⌚ Часовникът на Мишо е на ' + phone.watch + '%', `<p>Батерията на часовника е <b>${phone.watch}%</b>.</p><p><a href="${L2}">Страницата на живо</a></p>`, `Батерията на часовника е ${phone.watch}%. ${L2}`); }
+    else if (phone.watch >= 30 && st.watchAl) { st.watchAl = 0; dirty = true; }
+  }
 }
 setInterval(() => checkAlarms().catch(e => log('alarm', e.message)), 60000);
 
@@ -495,7 +499,7 @@ function adminHtml(msg, planHtml) {
 <label>Ръчно избрано състезание (по избор)</label><input name=race value="${e(cfg.race)}" placeholder="празно = избира се само по датата">
 <small>Обикновено го остави празно: в деня на състезание (от „Сезон“, „Тест на живо“ с дата или зададено долу) страницата и имейлът водят към него сами. Днес: <b>${e(datedRace() || 'обикновена тренировка')}</b>. Връзката в имейла сега: ${e(link())}</small><br>
 <label>Тревога, ако стои на едно място (мин)</label><input name=alarmMin type=number min=5 max=180 value="${e(cfg.alarmMin || 25)}">
-<small>Само по време на състезание: ако не се е придвижил над 60 м толкова минути, отива имейл до адресите горе. Също и ако батерията на телефона падне до 15%.</small>
+<small>Само по време на състезание: ако не се е придвижил над 60 м толкова минути, отива имейл до адресите горе. Също и ако батерията на телефона или на часовника падне до 15%.</small>
 <label>Съобщенията от следящите – към имейл</label><input name=msgTo value="${e(cfg.msgTo || '')}" placeholder="твоят имейл (празно = не се пращат)">
 <button name=a value=save>Запази</button> <button name=a value=test>Запази и прати пробен имейл</button>
 <h2 style="margin-top:32px">📱 Приложение „Мишо на живо“ (Android)</h2>
