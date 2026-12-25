@@ -23,18 +23,23 @@ tr.done td{color:var(--mute)}tr.next td{background:#fff4e5;font-weight:600}
 .bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:#ffd60a;box-shadow:inset 0 0 0 1px rgba(58,48,0,.35)}
 .mob{display:none;font-size:12px;color:var(--mute);font-weight:400}
 @media(max-width:600px){main{padding:10px}h1{font-size:18px}.card{padding:10px;margin:8px 0}.row{gap:6px;flex-wrap:nowrap}.row>div{min-width:0}.big{font-size:21px}.card .mute{font-size:12px}.card p{font-size:14px}#map{height:max(72vh,420px);margin:8px 0 8px calc(50% - 50vw + 4px);width:calc(100vw - 8px)}table{font-size:14px}td{padding:6px 3px}.dsk{display:none}.mob{display:block}}
-.leaflet-tile-container img.leaflet-tile{width:256.6px!important;height:256.6px!important}.maphint{background:rgba(255,255,255,.9);padding:4px 8px;border-radius:6px;font-size:13px;color:#333;box-shadow:0 1px 3px rgba(0,0,0,.2)}#note summary{cursor:pointer;color:#1e6fd9}#note details[open] summary{margin-bottom:6px}#prof svg{touch-action:pan-y;cursor:ew-resize;user-select:none;-webkit-user-select:none}</style></head><body><main>
+.leaflet-tile-container img.leaflet-tile{width:256.6px!important;height:256.6px!important}.maphint{background:rgba(255,255,255,.9);padding:4px 8px;border-radius:6px;font-size:13px;color:#333;box-shadow:0 1px 3px rgba(0,0,0,.2)}#note summary{cursor:pointer;color:#1e6fd9}#note details[open] summary{margin-bottom:6px}#prof svg{touch-action:pan-y;cursor:ew-resize;user-select:none;-webkit-user-select:none}
+#rp{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 10px}#rp input[type=range]{flex:1;min-width:160px}#rp select,#rp button{font:15px system-ui;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:#fff;cursor:pointer}
+.ph{font-size:20px;line-height:1;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}.phpop img{max-width:240px;max-height:240px;border-radius:8px;display:block}
+#cheer textarea,#cheer input{width:100%;font:16px system-ui;padding:10px;border-radius:10px;border:1px solid var(--line);box-sizing:border-box}#cheer textarea{margin-top:6px;min-height:64px}.msg{padding:8px 0;border-top:1px solid var(--line)}.msg.me{background:#fff4c2;border-radius:8px;padding:8px 10px;border:0;margin:4px 0}</style></head><body><main>
 <h1 id="title">Ultrabalaton</h1>
 <p class="mute" id="sub">Мишо · 206,6 км около Балатон</p>
 <div class="card" id="now"><span class="mute">Зареждам…</span></div>
 <div id="map"></div>
 <div id="prof"></div>
+<div id="rp"></div>
 <a class="btn" id="coros" target="_blank" rel="noopener">Картата на COROS ↗</a>
 <div id="setbox"></div>
+<div id="cheer"></div>
 <h2 id="cph">Пунктове</h2>
 <p class="mute" id="note"></p>
 <table id="tbl"></table>
-<p class="mute" id="foot" style="margin-top:18px">Местоположението идва от часовника през телефона и COROS и се обновява на около 10–20 секунди (ако телефонът има покритие). Времената в таблицата са от старта; обратното отброяване тече на живо.</p>
+<p class="mute" id="foot" style="margin-top:18px">Местоположението идва от телефона на Мишо (или от часовника му през COROS) и се обновява на около 10–30 секунди, ако има покритие. Времената в таблицата са от старта; обратното отброяване тече на живо.</p>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
@@ -47,7 +52,7 @@ const RACE={sheet:'Ultrabalaton',name:'Ultrabalaton 2027',start:Date.UTC(2027,3,
  cps:[['Fövenyes',11.7],['Zánka',20],['Révfülöp',29.8],['Badacsonyörs',40.1],['Badacsonytördemic',49.5],['Balatongyörök',60],['Keszthely',73.6],['Balatonberény',85.6],['Balatonmáriafürdő',94.8],['Fonyód',106.2],['Balatonlelle',120.9],['Balatonszárszó',131.1],['Zamárdi',141.8],['Siófok – запад',149.3],['Siófok – кампус',152.6],['Siófok-Sóstó',159.9],['Balatonakarattya',170.4],['Balatonfűzfő',181.9],['Balatonalmádi',191.3],['Csopak',202],['Финал',210]]};
 {const r=Q.get('race');if(r&&r!==RACE.sheet){Object.assign(RACE,{sheet:r,name:r,cps:[],officialKm:0,trackKm:0,start:0});document.title='Мишо на живо – '+r}}
 if(TEST){RACE.name='Проба (разходка)';RACE.cps=[...Array(10)].map((_,i)=>['Тест '+(i+1),(i+1)*0.25]);RACE.officialKm=RACE.trackKm=1;RACE.tz=Intl.DateTimeFormat().resolvedOptions().timeZone}
-if(RUN){document.title='Мишо на живо';Object.assign(RACE,{sheet:'',name:'Мишо на живо',cps:[],officialKm:0,trackKm:0,start:0,tz:Intl.DateTimeFormat().resolvedOptions().timeZone});document.getElementById('sub').textContent='Проследяване от часовника';for(const id of ['cph','note','tbl','coros'])document.getElementById(id).style.display='none';document.getElementById('foot').textContent='Местоположението идва от часовника през телефона и COROS и се обновява на около 10–20 секунди (ако телефонът има покритие).'}
+if(RUN){document.title='Мишо на живо';Object.assign(RACE,{sheet:'',name:'Мишо на живо',cps:[],officialKm:0,trackKm:0,start:0,tz:Intl.DateTimeFormat().resolvedOptions().timeZone});document.getElementById('sub').textContent='Проследяване на живо';for(const id of ['cph','note','tbl','coros'])document.getElementById(id).style.display='none';document.getElementById('foot').textContent='Местоположението идва от телефона на Мишо (или от часовника му през COROS) и се обновява на около 10–30 секунди, ако има покритие.'}
 if(RUN&&SET){document.getElementById('setbox').innerHTML='<div class="card"><b>Връзка от COROS за живото проследяване</b><p class="mute" style="margin:4px 0 8px">Постави връзката, която COROS дава при пускане на live track (s.coros.com/…). Запазва се и страницата започва да показва новото бягане.</p><input id="lu" type="url" placeholder="https://s.coros.com/…" style="width:100%;font:16px system-ui;padding:10px;border-radius:10px;border:1px solid var(--line)"><div style="margin-top:8px"><button class="btn" id="lus" style="cursor:pointer">Запази връзката</button> <span id="lum" class="mute"></span></div></div>';
  document.getElementById('lus').onclick=async()=>{const v=document.getElementById('lu').value.trim(),m=document.getElementById('lum');if(!v){m.textContent='Постави връзката.';return}m.textContent='Записвам…';
   try{if(API!==GAS)fetch(GAS+'?live=1&setlive='+encodeURIComponent(v)).catch(()=>{});const r=await (await fetch(API+'?live=1&setlive='+encodeURIComponent(v))).json();m.textContent=r.msg||(r.ok?'Готово.':'Грешка.');if(r.ok){TRACK=[];SINCE=0;LASTT=0;load()}}catch(e){m.textContent='Няма връзка със сървъра.'}}}
@@ -133,7 +138,11 @@ function drawMap(j,cps,kmNow,live){
     const off=()=>{if(mob)map.dragging.disable();map.scrollWheelZoom.disable();const h=document.querySelector('.maphint');if(h)h.style.display=''};
     map.on('click',on);map.getContainer().addEventListener('mouseleave',off);
     let y0=scrollY;addEventListener('scroll',()=>{if(Math.abs(scrollY-y0)>150){off();y0=scrollY}},{passive:true});
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map)}
+const BL={'Карта':L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}),
+  'Топо (релеф)':L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,attribution:'© OpenStreetMap, SRTM · © OpenTopoMap (CC-BY-SA)'}),
+  'Сателит':L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:18,attribution:'© Esri, Maxar, Earthstar Geographics'})};
+    let bl='Карта';try{const v=localStorage.getItem('misho_layer');if(BL[v])bl=v}catch(e){}
+    BL[bl].addTo(map);L.control.layers(BL,null,{position:'topright'}).addTo(map);map.on('baselayerchange',e=>{try{localStorage.setItem('misho_layer',e.name)}catch(_){}})}
   const first=!map._loaded;
   if(ROUTE){ // качения маршрут: син, минатата част – червена, пунктовете – точки по него
     if(!routeLine)routeLine=L.polyline(ROUTE.pts,{color:'#1e6fd9',weight:5,opacity:.85,lineCap:'round',lineJoin:'round',smoothFactor:0}).addTo(map);
@@ -151,6 +160,7 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,att
     const tr=TRACK.map(p=>[p[0],p[1]]).concat(ll?[ll]:[]);
     if(!line){lineCase=L.polyline(tr,{color:'#3a3000',weight:9,opacity:.75,lineCap:'round',lineJoin:'round',smoothFactor:0}).addTo(map);line=L.polyline(tr,{color:'#ffd60a',weight:5,opacity:1,lineCap:'round',lineJoin:'round',smoothFactor:0}).addTo(map)}else{lineCase.setLatLngs(tr);line.setLatLngs(tr)}}
   if(ll){if(!mk){mkHalo=L.circleMarker(ll,{radius:16,stroke:false,fillColor:'#ffd60a',fillOpacity:.35,interactive:false}).addTo(map);mk=L.circleMarker(ll,{radius:10,color:'#1d1d1b',weight:3,fillColor:'#ffd60a',fillOpacity:1}).addTo(map)}else{mkHalo.setLatLng(ll);mk.setLatLng(ll)}}
+  drawPhotos(j.photos||[]);drawReplayBar();
   if(first){if(ll&&live)map.setView(ll,TEST||RUN?15:11);else if(routeLine)map.fitBounds(routeLine.getBounds(),{padding:[16,16]});else if(line)map.fitBounds(line.getBounds(),{padding:[20,20],maxZoom:15});else if(ll)map.setView(ll,14)}
 }
 function passAt(j,g){ // час (ms), когато е минат км g по GPS – от точните отметки на скрипта
@@ -158,9 +168,48 @@ function passAt(j,g){ // час (ms), когато е минат км g по GPS
   const i=Math.floor(g/st);const t0=i===0?(TRACK.length?TRACK[0][2]:null):M[i-1];const t1=M[i];
   if(t0==null)return null;if(t1==null)return (j.last?j.last.t:t0)*1000;
   return (t0+(t1-t0)*(g-i*st)/st)*1000}
+// ── батерия на телефона ──
+const battTxt=j=>j&&j.phone&&j.phone.batt!=null&&NOW()/1000-j.phone.t<1800?' · 🔋 телефон '+j.phone.batt+'%':'';
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// ── снимки по трасето ──
+let phLayer=null,phIds='';
+function drawPhotos(P){if(!map)return;const ids=P.map(x=>x.id).join(',');if(ids===phIds)return;phIds=ids;if(phLayer)phLayer.remove();
+  phLayer=L.layerGroup(P.map(x=>L.marker([x.lat,x.lng],{icon:L.divIcon({className:'ph',html:'📷',iconSize:[22,22],iconAnchor:[11,11]})}).bindPopup(`<div class="phpop"><a href="/photo/${x.id}.jpg" target="_blank"><img src="/photo/${x.id}.jpg" alt=""></a>${x.c?'<div style="margin-top:4px">'+esc(x.c)+'</div>':''}<div class="mute" style="font-size:12px">${fmtD(x.t*1000)}</div></div>`,{maxWidth:260}))).addTo(map)}
+// ── съобщения от следящите ──
+let MSGK=null;
+function drawMsgs(M){const el=document.getElementById('cheer');if(!el||!OWN||!M)return;
+  if(!el.dataset.on){el.dataset.on=1;let nm='';try{nm=localStorage.getItem('misho_name')||''}catch(e){}
+    el.innerHTML=`<div class="card"><b>💬 Насърчи Мишо</b><p class="mute" style="margin:2px 0 8px">Съобщенията се виждат тук от всички, а Мишо ги получава на телефона.</p><input id="cn" maxlength="40" placeholder="Твоето име" value="${esc(nm)}"><textarea id="cm" maxlength="400" placeholder="Съобщение"></textarea><div style="margin-top:6px"><button class="btn" id="cs" style="cursor:pointer;margin:0">Изпрати</button> <span id="cmm" class="mute"></span></div><div id="ml" style="margin-top:10px"></div></div>`;
+    document.getElementById('cs').onclick=async()=>{const n=document.getElementById('cn').value.trim(),m=document.getElementById('cm').value.trim(),o=document.getElementById('cmm');if(!m){o.textContent='Напиши съобщение.';return}
+      try{localStorage.setItem('misho_name',n)}catch(e){}o.textContent='Пращам…';
+      try{const r=await (await fetch('/api/msg',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({n,m})})).json();o.textContent=r.ok?'✓ Изпратено':(r.msg||'Грешка');if(r.ok){document.getElementById('cm').value='';load()}}catch(e){o.textContent='Няма връзка.'}}}
+  const k=M.map(x=>x.id).join(',');if(k===MSGK)return;MSGK=k;
+  document.getElementById('ml').innerHTML=M.length?M.slice().reverse().slice(0,40).map(x=>`<div class="msg${x.me?' me':''}"><b>${esc(x.n)}</b> <span class="mute">${fmtD(x.t*1000)}</span><br>${esc(x.m).replace(/\n/g,'<br>')}</div>`).join(''):'<p class="mute" style="margin:0">Още няма съобщения – бъди първи.</p>'}
+// ── повторение на бягането ──
+let RP={on:false,t:0,sp:300,timer:0,mk:null,cum:null};
+function rpCum(){const c=[0];for(let i=1;i<TRACK.length;i++)c.push(c[i-1]+hav(TRACK[i-1],TRACK[i]));return c}
+function rpAt(t){const T=TRACK;let lo=0,hi=T.length-1;if(t<=T[0][2])return [T[0],0];if(t>=T[hi][2])return [T[hi],RP.cum[hi]];while(hi-lo>1){const m=(lo+hi)>>1;if(T[m][2]<=t)lo=m;else hi=m}
+  const a=T[lo],b=T[hi],f=(t-a[2])/Math.max(1,b[2]-a[2]);return [[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f],RP.cum[lo]+(RP.cum[hi]-RP.cum[lo])*f]}
+function rpShow(){if(!TRACK.length)return;if(!RP.cum||RP.cum.length!==TRACK.length)RP.cum=rpCum();const r=rpAt(RP.t),p=[r[0][0],r[0][1]],d=r[1],t0=TRACK[0][2];
+  if(!RP.mk)RP.mk=L.circleMarker(p,{radius:10,color:'#fff',weight:3,fillColor:'#1e6fd9',fillOpacity:1,interactive:false}).addTo(map);else RP.mk.setLatLng(p);
+  if(!map.getBounds().pad(-0.15).contains(p))map.panTo(p,{animate:false});
+  const s=document.getElementById('rps');if(s&&document.activeElement!==s)s.value=Math.round(RP.t-t0);
+  const i=document.getElementById('rpi');if(i)i.textContent=fmtT(RP.t*1000)+' · '+hms(RP.t-t0)+' от старта · '+km1(d/1000)+' км'}
+function rpStop(){clearInterval(RP.timer);RP.timer=0;const b=document.getElementById('rpb');if(b)b.textContent='▶'}
+function drawReplayBar(){const el=document.getElementById('rp');if(!el||DEMO)return;if(TRACK.length<10||!map){if(!RP.on)el.innerHTML='';return}
+  const t0=TRACK[0][2],t1=TRACK[TRACK.length-1][2];
+  if(!RP.on){if(!el.querySelector('#rpo'))el.innerHTML='<button id="rpo">▶ Повтори бягането</button>';el.querySelector('#rpo').onclick=()=>{RP.on=true;RP.t=t0;el.innerHTML='';drawReplayBar();rpShow();document.getElementById('rpb').click()};return}
+  if(!el.querySelector('#rps')){el.innerHTML='<button id="rpb">▶</button><input type="range" id="rps" min="0" step="1"><select id="rpv"><option value="60">×60</option><option value="300">×300</option><option value="1200">×1200</option><option value="4000">×4000</option></select><button id="rpx">✕</button><div class="mute" id="rpi" style="width:100%"></div>';
+    const s=el.querySelector('#rps');s.oninput=()=>{RP.t=TRACK[0][2]+(+s.value);rpShow()};
+    el.querySelector('#rpv').value=String(RP.sp);el.querySelector('#rpv').onchange=e=>RP.sp=+e.target.value;
+    el.querySelector('#rpb').onclick=()=>{if(RP.timer){rpStop();return}if(RP.t>=TRACK[TRACK.length-1][2])RP.t=TRACK[0][2];el.querySelector('#rpb').textContent='⏸';
+      RP.timer=setInterval(()=>{RP.t=Math.min(TRACK[TRACK.length-1][2],RP.t+RP.sp*0.2);rpShow();if(RP.t>=TRACK[TRACK.length-1][2])rpStop()},200)};
+    el.querySelector('#rpx').onclick=()=>{rpStop();RP.on=false;if(RP.mk){RP.mk.remove();RP.mk=null}el.innerHTML='';drawReplayBar()}}
+  el.querySelector('#rps').max=t1-t0}
 async function load(){
   let j;try{j=await getLive('?live=1'+(RACE.sheet?'&race='+encodeURIComponent(RACE.sheet):'')+'&since='+SINCE)}catch(e){document.getElementById('now').innerHTML='<span class="late">Няма връзка със сървъра. Опитвам пак след малко.</span>';return}
   if(!j.ok){document.getElementById('now').innerHTML='<span class="late">'+(j.msg||'Грешка')+'</span>';return}
+  if(!DEMO)drawMsgs(j.msgs);
   if(DEMO&&j.plan){ // показно: как изглежда на км DEMO, ако е 4% по-бавно от плана
     if(j.route&&j.route.enc&&!ROUTE){const pts=polyDec(j.route.enc),cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+hav(pts[i-1],pts[i]));ROUTE={pts,cum,len:cum[cum.length-1]/1000}}
     const sl=1.04,st=0.25,mk=[];for(let k=st;k<=DEMO+1e-9;k+=st)mk.push(Math.round(RACE.start/1000+planSec(j.plan,k)*sl));
@@ -194,16 +243,16 @@ async function load(){
     const st=j.detail&&j.detail.startMs||0, sec=j.detail&&j.detail.sec||0, km=kmNow, age=(NOW()-tNow)/60000, has=km>0.01;
     if(live&&age>60)live=false; // без нови данни над час – смятаме, че е приключило
     if(!live&&age>(SET?2880:180)){ // старо бягане – зрителите го виждат до 3 часа, личната страница (?set=1) – до 48 часа
-      document.getElementById('now').innerHTML='<div class="big">В момента Мишо не бяга</div><div class="mute">Щом пусне live track на часовника, тук ще се появи къде е.</div>';
+      document.getElementById('now').innerHTML='<div class="big">В момента Мишо не бяга</div><div class="mute">Щом пусне проследяването, тук ще се появи къде е.</div>';
       document.getElementById('map').style.display='none';return}
     const el=live&&st?(NOW()-st)/1000:sec, pace=has&&el?hms(el/km).replace(/^0:/,''):'—';
     let h;
-    if(!has)h='<div class="big">Още няма бягане</div><div class="mute">Щом Мишо пусне live track на часовника, тук ще се появи къде е.</div>';
+    if(!has)h='<div class="big">Още няма бягане</div><div class="mute">Щом Мишо пусне проследяването, тук ще се появи къде е.</div>';
     else h=`<div class="row"><div><div class="mute">Пробягани</div><div class="big">${km1(km)} км</div></div>
       <div><div class="mute">${live?'Време от старта':'Време'}</div><div class="big ${live&&st?'clk':''}" ${live&&st?`data-from="${st}"`:''}>${live&&st?hms((NOW()-st)/1000):hms(sec)}</div></div>
       <div><div class="mute">Среден пейс</div><div class="big">${pace}</div><div class="mute">мин/км${live?' · сега '+nowPace():''}</div></div></div>
       ${live?stillHtml([],0):''}${live?`<p class="ex" id="wx">${WX.h}</p>`:''}
-      <p class="mute" style="margin:8px 0 0">${live?'На живо · обновено в '+fmtT(tNow)+(age>20?' – <span class="late">няма нови данни от '+Math.round(age)+' мин (може да е без покритие)</span>':''):'Бягането приключи'+(st?' · старт '+fmtD(st):'')}</p>`;
+      <p class="mute" style="margin:8px 0 0">${live?'На живо · обновено в '+fmtT(tNow)+battTxt(j)+(age>20?' – <span class="late">няма нови данни от '+Math.round(age)+' мин (може да е без покритие)</span>':''):'Бягането приключи'+(st?' · старт '+fmtD(st):'')}</p>`;
     document.getElementById('now').innerHTML=h;drawMap(j,[],kmNow,live);if(live&&j.last&&j.last.lat)weather([j.last.lat,j.last.lng]);return}
   const elapsed=(tNow-start)/1000, pNow=planSec(plan,kmNow), ratio=live&&pNow>600?elapsed/pNow:1;
   const cps=RACE.cps.map(([n,k])=>{const tk=k*scale,p=planSec(plan,tk);const pt=live&&kmNow>=tk?passAt(j,tk/f):null;return{n,k,tk,p,pt}});
@@ -222,7 +271,7 @@ async function load(){
     ${plan&&plan.total?`<p style="margin:12px 0 0">Финал по план за <b>${hms(plan.total)}</b>: <b class="big" style="font-size:22px">${cdp(start+plan.total*1000)}</b> <span class="mute">· по сегашното темпо ще е за ${hm(plan.total*ratio)}</span></p>`:''}
     ${nx?`<p style="margin:8px 0 0">Следващ пункт: <b>${nx.n}</b> (${km1(nx.k)} км) – по план за ${hms(nx.p)}: <b class="big" style="font-size:22px">${cdp(start+nx.p*1000)}</b></p>`:'<p><b>Финиширал!</b></p>'}
     <p class="ex" id="wx">${WX.h}</p>
-    <p class="mute" style="margin:6px 0 0">Обновено в ${fmtT(tNow)}${age>20?' – <span class="late">няма нови данни от '+Math.round(age)+' мин (може да е без покритие)</span>':''}</p>`}
+    <p class="mute" style="margin:6px 0 0">Обновено в ${fmtT(tNow)}${battTxt(j)}${age>20?' – <span class="late">няма нови данни от '+Math.round(age)+' мин (може да е без покритие)</span>':''}</p>`}
   document.getElementById('now').innerHTML=h;
   if(!document.getElementById('note').dataset.on)document.getElementById('note').dataset.on=1,document.getElementById('note').innerHTML='<details><summary>Как се чете таблицата?</summary>„По план“ е времето от старта, за което Мишо трябва да стигне до пункта. „Остават“ отброява на обратно колко време има дотам по плана (например −1:36:00 → 0:00:00). Ако времето изтече, преди да е минал, става + и показва колко закъснява. Щом мине през пункта, се вижда за колко време от старта е стигнал и разликата спрямо плана: − значи, че е по-бърз, + значи, че е по-бавен.</details>';
   const dcl=d=>d>0?'late':'ok';
