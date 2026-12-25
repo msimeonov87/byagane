@@ -67,7 +67,7 @@ class TrackService : Service() {
         val p = Store.prefs(this)
         if (intent == null && !p.getBoolean("on", false)) { stopSelf(); return START_NOT_STICKY }   // рестарт от системата, а проследяването е спряно
         if (!running) {
-            if (!p.getBoolean("on", false)) { p.edit().putBoolean("on", true).putLong("start", System.currentTimeMillis()).putFloat("km", 0f).putLong("msgSince", System.currentTimeMillis() / 1000).apply() }
+            if (!p.getBoolean("on", false)) { p.edit().putBoolean("first", true).putBoolean("on", true).putLong("start", System.currentTimeMillis()).putFloat("km", 0f).putLong("msgSince", System.currentTimeMillis() / 1000).apply() }
             startMs = p.getLong("start", System.currentTimeMillis()); km = p.getFloat("km", 0f).toDouble()
             if (Build.VERSION.SDK_INT >= 29) startForeground(NID, notif(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) else startForeground(NID, notif())
             running = true
@@ -100,6 +100,8 @@ class TrackService : Service() {
         val o = JSONObject().put("device_id", Store.id(this)).put("lat", l.latitude).put("lon", l.longitude)
             .put("timestamp", l.time / 1000.0).put("accuracy", if (l.hasAccuracy()) l.accuracy.toDouble() else 0.0)
             .put("altitude", if (l.hasAltitude()) l.altitude else 0.0).put("battery", JSONObject().put("level", battery(this) / 100.0))
+        val p = Store.prefs(this)
+        if (p.getBoolean("first", false)) { o.put("start", true); p.edit().putBoolean("first", false).apply() }   // първата точка = старт на ново бягане на страницата
         Store.enqueue(this, o)
         Store.prefs(this).edit().putFloat("km", km.toFloat()).apply()
     }
@@ -171,7 +173,10 @@ class TrackService : Service() {
         h.removeCallbacksAndMessages(null)
         running = false
         Store.prefs(this).edit().putBoolean("on", false).apply()
-        io.execute { val lines = Store.pending(this, 300); if (lines.isNotEmpty()) { val r = Net.req(Store.server(this) + "/loc", "POST", Store.toArray(lines).toString().toByteArray()); if (r.first in 200..299) Store.drop(this, lines.size) } }
+        io.execute {
+            val lines = Store.pending(this, 300); if (lines.isNotEmpty()) { val r = Net.req(Store.server(this) + "/loc", "POST", Store.toArray(lines).toString().toByteArray()); if (r.first in 200..299) Store.drop(this, lines.size) }
+            Net.req(Store.server(this) + "/loc/event", "POST", JSONObject().put("id", Store.id(this)).put("ev", "stop").put("t", System.currentTimeMillis() / 1000).toString().toByteArray())
+        }
         try { wl?.release() } catch (e: Exception) {}
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
         stopSelf()
