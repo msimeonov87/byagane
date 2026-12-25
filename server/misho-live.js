@@ -378,6 +378,15 @@ function posAt(t) {   // позицията в момента t от следа�
   let lo = 0, hi = R.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (R[m][2] <= t) lo = m; else hi = m; }
   const a = R[lo], b = R[hi], f = (t - a[2]) / Math.max(1, b[2] - a[2]); return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
 }
+function savePhoto(o) {
+  const buf = Buffer.from(String(o.data || ''), 'base64'); if (buf.length < 1000 || buf[0] !== 0xFF || buf[1] !== 0xD8) return { ok: false, msg: 'не е снимка' };
+  const t = +o.t > 1e9 ? Math.round(+o.t) : Math.round(Date.now() / 1000);
+  const ll = isFinite(+o.lat) && isFinite(+o.lng) && (+o.lat || +o.lng) ? [+o.lat, +o.lng] : posAt(t);
+  if (!ll) return { ok: false, msg: 'още няма следа – пусни проследяването' };
+  const id = crypto.randomBytes(6).toString('hex'); fs.writeFileSync(path.join(PH, id + '.jpg'), buf);
+  photos.push({ id, t, lat: Math.round(ll[0] * 1e6) / 1e6, lng: Math.round(ll[1] * 1e6) / 1e6, c: String(o.c || '').slice(0, 120) }); writeJ('photos.json', photos.slice(-300));
+  return { ok: true };
+}
 function upHtml() {
   return `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Снимка – Мишо на живо</title>
 <style>body{font:17px system-ui;max-width:520px;margin:16px auto;padding:0 14px}button,input{font:17px system-ui}button{padding:14px 18px;border-radius:12px;border:0;background:#ffd60a;font-weight:600;width:100%;margin-top:12px}input[type=text]{width:100%;padding:10px;box-sizing:border-box;border:1px solid #ccc;border-radius:10px}img{max-width:100%;border-radius:10px;margin-top:10px}#m{margin-top:10px}</style>
@@ -454,6 +463,9 @@ function adminHtml(msg, planHtml) {
 <small>Само по време на състезание: ако не се е придвижил над 60 м толкова минути, отива имейл до адресите горе. Също и ако батерията на телефона падне до 15%.</small>
 <label>Съобщенията от следящите – към имейл</label><input name=msgTo value="${e(cfg.msgTo || '')}" placeholder="твоят имейл (празно = не се пращат)">
 <button name=a value=save>Запази</button> <button name=a value=test>Запази и прати пробен имейл</button>
+<h2 style="margin-top:32px">📱 Приложение „Мишо на живо“ (Android)</h2>
+<p><a href="https://github.com/msimeonov87/byagane/releases/download/android/misho-live.apk" style="font-size:18px">1. Свали приложението (APK) →</a><br><small>Отвори файла на телефона и разреши „инсталиране от неизвестни източници“, ако попита.</small></p>
+<p><a href="misho://setup?id=${encodeURIComponent(cfg.phoneId)}&url=${encodeURIComponent(SITE)}" style="font-size:18px">2. Настрой приложението →</a><br><small>Натисни го от телефона, след като приложението е инсталирано – попълва идентификатора само.</small></p>
 <h2 style="margin-top:32px">📱 Проследяване от телефона (Traccar Client)</h2>
 <p><small>Инсталирай <b>Traccar Client</b> (безплатно, Google Play / App Store) и в настройките му задай:</small></p>
 <ul style="font-size:15px"><li>Адрес на сървъра (Server URL): <b>${e(SITE)}/loc</b></li><li>Идентификатор (Device identifier): <b>${e(cfg.phoneId)}</b></li><li>Точност: <b>висока</b> · Честота: <b>30 сек</b> (на дълго състезание – 60 сек пести батерия) · Разстояние и ъгъл: 0</li><li>Буфериране (offline buffering): <b>включено</b> – при липса на покритие точките се пращат по-късно</li></ul>
@@ -569,6 +581,13 @@ http.createServer(async (req, res) => {
       if (!list.length) return send(403, 'text/plain', 'bad id');
       const n = phoneIn(list); return send(200, 'text/plain', 'ok ' + n);
     }
+    if (u.pathname === '/api/msgs') { const sn = +q.get('since') || 0; return send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, msgs: msgs.filter(x => x.t >= sn).slice(-50) })); }
+    if (u.pathname === '/loc/photo' && req.method === 'POST') {   // снимка от приложението (удостоверява се с идентификатора на телефона)
+      const raw = await new Promise(r => { let b = ''; req.on('data', d => { b += d; if (b.length > 8e6) req.destroy(); }); req.on('end', () => r(b)); });
+      let o; try { o = JSON.parse(raw); } catch (e) { return send(400, 'application/json', '{"ok":false,"msg":"bad json"}'); }
+      if (!cfg.phoneId || o.id !== cfg.phoneId) return send(403, 'application/json', '{"ok":false,"msg":"грешен идентификатор"}');
+      return send(200, 'application/json; charset=utf-8', JSON.stringify(savePhoto(o)));
+    }
     if (u.pathname === '/api/msg' && req.method === 'POST') {
       const raw = await new Promise(r => { let b = ''; req.on('data', d => { b += d; if (b.length > 1e4) req.destroy(); }); req.on('end', () => r(b)); });
       let o = {}; try { o = JSON.parse(raw); } catch (e) {}
@@ -583,13 +602,7 @@ http.createServer(async (req, res) => {
       const raw = await new Promise(r => { let b = ''; req.on('data', d => { b += d; if (b.length > 8e6) req.destroy(); }); req.on('end', () => r(b)); });
       let o; try { o = JSON.parse(raw); } catch (e) { return send(400, 'application/json', '{"ok":false,"msg":"bad json"}'); }
       if (o.del) { photos = photos.filter(x => x.id !== o.del); writeJ('photos.json', photos); try { fs.unlinkSync(path.join(PH, String(o.del).replace(/[^a-f0-9]/g, '') + '.jpg')); } catch (e) {} return send(200, 'application/json', '{"ok":true}'); }
-      const buf = Buffer.from(String(o.data || ''), 'base64'); if (buf.length < 1000 || buf[0] !== 0xFF || buf[1] !== 0xD8) return send(200, 'application/json', '{"ok":false,"msg":"не е снимка"}');
-      const t = +o.t > 1e9 ? Math.round(+o.t) : Math.round(Date.now() / 1000);
-      const ll = isFinite(+o.lat) && isFinite(+o.lng) && (+o.lat || +o.lng) ? [+o.lat, +o.lng] : posAt(t);
-      if (!ll) return send(200, 'application/json', '{"ok":false,"msg":"още няма следа – пусни проследяването"}');
-      const id = crypto.randomBytes(6).toString('hex'); fs.writeFileSync(path.join(PH, id + '.jpg'), buf);
-      photos.push({ id, t, lat: Math.round(ll[0] * 1e6) / 1e6, lng: Math.round(ll[1] * 1e6) / 1e6, c: String(o.c || '').slice(0, 120) }); writeJ('photos.json', photos.slice(-300));
-      return send(200, 'application/json', '{"ok":true}');
+      return send(200, 'application/json; charset=utf-8', JSON.stringify(savePhoto(o)));
     }
     if (u.pathname === '/admin/msg' && req.method === 'POST') {
       if (!okKey(q, req)) return send(403, 'application/json', '{"ok":false}');

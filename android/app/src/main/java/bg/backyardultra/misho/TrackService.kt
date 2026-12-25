@@ -1,0 +1,178 @@
+package bg.backyardultra.misho
+
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
+import org.json.JSONObject
+import java.util.concurrent.Executors
+
+/**
+ * Услуга на преден план: взима GPS на ~3 сек, пази точка на всеки 15 м (или на минута, ако стои),
+ * праща ги на сървъра на 15 сек (неизпратените чакат във файл, ако няма покритие)
+ * и показва съобщенията от следящите като известия.
+ */
+class TrackService : Service() {
+    companion object {
+        const val CH_RUN = "run"; const val CH_MSG = "msg"; const val NID = 1
+        @Volatile var running = false
+        @Volatile var km = 0.0
+        @Volatile var startMs = 0L
+        @Volatile var lastFix: Location? = null
+        @Volatile var lastSentMs = 0L
+        @Volatile var lastErr = ""
+        @Volatile var pend = 0
+        fun battery(c: Context): Int = (c.getSystemService(Context.BATTERY_SERVICE) as BatteryManager).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        fun start(c: Context) { val i = Intent(c, TrackService::class.java); if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i) else c.startService(i) }
+        fun stop(c: Context) { c.startService(Intent(c, TrackService::class.java).setAction("stop")) }
+    }
+
+    private lateinit var lm: LocationManager
+    private var wl: PowerManager.WakeLock? = null
+    private lateinit var ht: HandlerThread
+    private lateinit var h: Handler
+    private val io = Executors.newSingleThreadExecutor()
+    private var kept: Location? = null
+    private var sending = false
+
+    override fun onBind(i: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        lm = getSystemService(LOCATION_SERVICE) as LocationManager
+        ht = HandlerThread("track").apply { start() }; h = Handler(ht.looper)
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CH_RUN, "Проследяване", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CH_MSG, "Съобщения от следящите", NotificationManager.IMPORTANCE_HIGH))
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == "stop") { finish(); return START_NOT_STICKY }
+        val p = Store.prefs(this)
+        if (intent == null && !p.getBoolean("on", false)) { stopSelf(); return START_NOT_STICKY }   // рестарт от системата, а проследяването е спряно
+        if (!running) {
+            if (!p.getBoolean("on", false)) { p.edit().putBoolean("on", true).putLong("start", System.currentTimeMillis()).putFloat("km", 0f).putLong("msgSince", System.currentTimeMillis() / 1000).apply() }
+            startMs = p.getLong("start", System.currentTimeMillis()); km = p.getFloat("km", 0f).toDouble()
+            if (Build.VERSION.SDK_INT >= 29) startForeground(NID, notif(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) else startForeground(NID, notif())
+            running = true
+            wl = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "misho:track").apply { setReferenceCounted(false); acquire(36 * 3600 * 1000L) }
+            startGps()
+            h.postDelayed(tick, 5000); h.postDelayed(msgTick, 20000)
+        }
+        return START_STICKY
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startGps() {
+        try { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 3000L, 0f, gps, ht.looper) }
+        catch (e: Exception) { lastErr = "GPS: " + (e.message ?: "няма разрешение") }
+    }
+
+    private val gps = LocationListener { l -> onFix(l) }
+
+    private fun onFix(l: Location) {
+        lastFix = l
+        if (l.hasAccuracy() && l.accuracy > 40) return
+        val k = kept
+        val d = if (k == null) 0f else k.distanceTo(l)
+        val dt = if (k == null) Long.MAX_VALUE else l.time - k.time
+        if (k != null && d < 15 && dt < 60000) return            // твърде близо – чака да се придвижи 15 м или да мине минута
+        if (k != null && d >= 15) km += d / 1000.0
+        kept = l
+        val o = JSONObject().put("device_id", Store.id(this)).put("lat", l.latitude).put("lon", l.longitude)
+            .put("timestamp", l.time / 1000.0).put("accuracy", if (l.hasAccuracy()) l.accuracy.toDouble() else 0.0)
+            .put("altitude", if (l.hasAltitude()) l.altitude else 0.0).put("battery", JSONObject().put("level", battery(this) / 100.0))
+        Store.enqueue(this, o)
+        Store.prefs(this).edit().putFloat("km", km.toFloat()).apply()
+    }
+
+    private val tick = object : Runnable {
+        override fun run() {
+            send(); updateNotif()
+            h.postDelayed(this, 15000)
+        }
+    }
+
+    private fun send() {
+        if (sending) return
+        val lines = Store.pending(this, 300); pend = Store.pendingCount(this)
+        if (lines.isEmpty()) return
+        sending = true
+        io.execute {
+            try {
+                val r = Net.req(Store.server(this) + "/loc", "POST", Store.toArray(lines).toString().toByteArray())
+                if (r.first in 200..299) { Store.drop(this, lines.size); lastSentMs = System.currentTimeMillis(); lastErr = "" }
+                else lastErr = if (r.first == 403) "грешен идентификатор" else if (r.first < 0) "няма връзка (точките чакат)" else "сървър: " + r.first
+                pend = Store.pendingCount(this)
+            } finally { sending = false }
+        }
+    }
+
+    private val msgTick = object : Runnable {
+        override fun run() {
+            io.execute { pollMsgs() }
+            h.postDelayed(this, 60000)
+        }
+    }
+
+    private fun pollMsgs() {
+        val p = Store.prefs(this); val since = p.getLong("msgSince", System.currentTimeMillis() / 1000)
+        val r = Net.req(Store.server(this) + "/api/msgs?since=" + since)
+        if (r.first != 200) return
+        try {
+            val a = JSONObject(r.second).optJSONArray("msgs") ?: return
+            var mx = since
+            val nm = getSystemService(NotificationManager::class.java)
+            for (i in 0 until a.length()) {
+                val m = a.getJSONObject(i); val t = m.optLong("t"); if (t > mx) mx = t
+                if (m.optBoolean("me")) continue
+                val open = PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+                val n = Notification.Builder(this, CH_MSG).setSmallIcon(android.R.drawable.sym_action_chat)
+                    .setContentTitle("💬 " + m.optString("n")).setContentText(m.optString("m"))
+                    .setStyle(Notification.BigTextStyle().bigText(m.optString("m"))).setContentIntent(open).setAutoCancel(true).build()
+                nm.notify(1000 + (t % 100000).toInt(), n)
+            }
+            p.edit().putLong("msgSince", mx + 1).apply()
+        } catch (e: Exception) {}
+    }
+
+    private fun fmtTime(ms: Long): String { val s = ms / 1000; return "%d:%02d".format(s / 3600, s / 60 % 60) }
+
+    private fun notif(): Notification {
+        val open = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val ago = if (lastSentMs > 0) "изпратено преди " + ((System.currentTimeMillis() - lastSentMs) / 1000) + " сек" else "чака първа точка"
+        val txt = "%.2f км · %s · %s%s · 🔋%d%%".format(km, fmtTime(System.currentTimeMillis() - startMs), if (lastErr.isNotEmpty()) "$lastErr · " else "", ago, battery(this))
+        return Notification.Builder(this, CH_RUN).setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setContentTitle("Мишо на живо – проследяването е включено").setContentText(txt).setOngoing(true).setContentIntent(open).build()
+    }
+
+    private fun updateNotif() { if (running) getSystemService(NotificationManager::class.java).notify(NID, notif()) }
+
+    private fun finish() {
+        try { lm.removeUpdates(gps) } catch (e: Exception) {}
+        h.removeCallbacksAndMessages(null)
+        running = false
+        Store.prefs(this).edit().putBoolean("on", false).apply()
+        io.execute { val lines = Store.pending(this, 300); if (lines.isNotEmpty()) { val r = Net.req(Store.server(this) + "/loc", "POST", Store.toArray(lines).toString().toByteArray()); if (r.first in 200..299) Store.drop(this, lines.size) } }
+        try { wl?.release() } catch (e: Exception) {}
+        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
+        stopSelf()
+    }
+
+    override fun onDestroy() { running = false; try { lm.removeUpdates(gps) } catch (e: Exception) {}; ht.quitSafely(); super.onDestroy() }
+}

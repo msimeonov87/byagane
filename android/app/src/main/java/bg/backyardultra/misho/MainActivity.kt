@@ -1,0 +1,179 @@
+package bg.backyardultra.misho
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.provider.MediaStore
+import android.provider.Settings
+import android.text.InputType
+import android.util.Base64
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.core.content.FileProvider
+import androidx.exifinterface.media.ExifInterface
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.concurrent.Executors
+
+class MainActivity : Activity() {
+    private val ui = Handler(Looper.getMainLooper())
+    private val io = Executors.newSingleThreadExecutor()
+    private lateinit var status: TextView
+    private lateinit var big: Button
+    private lateinit var info: TextView
+    private lateinit var idIn: EditText
+    private lateinit var srvIn: EditText
+    private var photoFile: File? = null
+
+    private val YEL = Color.parseColor("#FFD60A"); private val INK = Color.parseColor("#1D1D1B"); private val SOFT = Color.parseColor("#2A2A27")
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun round(c: Int, r: Int = 16) = GradientDrawable().apply { setColor(c); cornerRadius = dp(r).toFloat() }
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        window.statusBarColor = INK
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(22), dp(18), dp(24)); setBackgroundColor(INK) }
+        fun tv(t: String, size: Float, col: Int = Color.WHITE, bold: Boolean = false) = TextView(this).apply { text = t; textSize = size; setTextColor(col); if (bold) typeface = Typeface.DEFAULT_BOLD }
+        fun btn(t: String, bg: Int = SOFT, fg: Int = Color.WHITE, h: Int = 52, click: () -> Unit) = Button(this).apply {
+            text = t; isAllCaps = false; textSize = 16f; setTextColor(fg); background = round(bg); setOnClickListener { click() }
+            layoutParams = LinearLayout.LayoutParams(-1, dp(h)).apply { topMargin = dp(10) } }
+
+        root.addView(tv("Мишо на живо", 26f, YEL, true))
+        status = tv("", 18f).apply { setPadding(0, dp(14), 0, dp(6)) }; root.addView(status)
+        info = tv("", 14f, Color.parseColor("#B8B8B0")); root.addView(info)
+        big = btn("▶  СТАРТ", YEL, INK, 96) { toggle() }.apply { textSize = 26f; typeface = Typeface.DEFAULT_BOLD }; root.addView(big)
+        root.addView(btn("📷  Снимка на трасето") { takePhoto() })
+        root.addView(btn("🌍  Отвори страницата на живо") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Store.server(this)))) })
+
+        root.addView(tv("Настройки за дълго бягане", 16f, YEL, true).apply { setPadding(0, dp(26), 0, 0) })
+        root.addView(tv("Направи ги веднъж – иначе телефонът може да спре проследяването при заключен екран.", 13f, Color.parseColor("#B8B8B0")))
+        root.addView(btn("🔋  Батерия: без ограничения") { battery() })
+        root.addView(btn("📍  Местоположение: разреши „винаги“") { bgLocation() })
+
+        root.addView(tv("Връзка със сървъра", 16f, YEL, true).apply { setPadding(0, dp(26), 0, 0) })
+        root.addView(tv("Идентификаторът е на страницата с настройките (/admin). Ако я отвориш от този телефон и натиснеш „Настрой приложението“, се попълва сам.", 13f, Color.parseColor("#B8B8B0")))
+        fun input(hint: String, v: String) = EditText(this).apply { this.hint = hint; setText(v); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI; background = round(SOFT, 10); setPadding(dp(12), dp(10), dp(12), dp(10)); layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) } }
+        idIn = input("Идентификатор (misho-…)", Store.id(this)); root.addView(idIn)
+        srvIn = input("Сървър", Store.server(this)); root.addView(srvIn)
+        root.addView(btn("Запази") { Store.setConfig(this, srvIn.text.toString(), idIn.text.toString()); refresh(); toast("Запазено") })
+
+        setContentView(ScrollView(this).apply { setBackgroundColor(INK); addView(root) })
+        handleLink(intent)
+        ui.post(loop)
+    }
+
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); handleLink(i) }
+
+    private fun handleLink(i: Intent?) {   // misho://setup?id=…&url=…
+        val u = i?.data ?: return
+        if (u.scheme == "misho" && u.host == "setup") {
+            val id = u.getQueryParameter("id") ?: return
+            Store.setConfig(this, u.getQueryParameter("url") ?: Store.server(this), id)
+            idIn.setText(Store.id(this)); srvIn.setText(Store.server(this)); toast("Приложението е настроено ✓")
+        }
+    }
+
+    private val loop = object : Runnable { override fun run() { refresh(); ui.postDelayed(this, 2000) } }
+
+    private fun refresh() {
+        val on = TrackService.running
+        big.text = if (on) "■  СТОП" else "▶  СТАРТ"
+        big.background = round(if (on) Color.parseColor("#C8102E") else YEL); big.setTextColor(if (on) Color.WHITE else INK)
+        val bat = TrackService.battery(this)
+        status.text = if (on) {
+            val s = (System.currentTimeMillis() - TrackService.startMs) / 1000
+            "%.2f км   ·   %d:%02d:%02d".format(TrackService.km, s / 3600, s / 60 % 60, s % 60)
+        } else if (Store.id(this).isEmpty()) "Въведи идентификатора долу" else "Проследяването е спряно"
+        val f = TrackService.lastFix
+        val gps = if (!on) "" else if (f == null) "Търси GPS…" else "GPS ±%.0f м".format(f.accuracy)
+        val sent = if (TrackService.lastSentMs > 0) "изпратено преди %d сек".format((System.currentTimeMillis() - TrackService.lastSentMs) / 1000) else ""
+        info.text = listOf(gps, sent, if (TrackService.pend > 0) "чакат ${TrackService.pend} точки" else "", TrackService.lastErr, "🔋 $bat%").filter { it.isNotEmpty() }.joinToString("  ·  ")
+    }
+
+    private fun toggle() {
+        if (TrackService.running) { TrackService.stop(this); ui.postDelayed({ refresh() }, 500); return }
+        if (Store.id(this).isEmpty()) { toast("Първо въведи идентификатора"); return }
+        val need = mutableListOf<String>()
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) { need += Manifest.permission.ACCESS_FINE_LOCATION; need += Manifest.permission.ACCESS_COARSE_LOCATION }
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) need += Manifest.permission.POST_NOTIFICATIONS
+        if (need.isNotEmpty()) { requestPermissions(need.toTypedArray(), 1); return }
+        TrackService.start(this); ui.postDelayed({ refresh() }, 500)
+    }
+
+    override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, r: IntArray) {
+        super.onRequestPermissionsResult(rc, p, r)
+        if (rc == 1) { if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) toggle() else toast("Без достъп до местоположението не може") }
+    }
+
+    private fun battery() {
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
+        if (pm.isIgnoringBatteryOptimizations(packageName)) { toast("Вече е без ограничения ✓"); return }
+        try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) }
+        catch (e: Exception) { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
+    }
+
+    private fun bgLocation() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) { requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 2); return }
+        if (checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED) { toast("Вече е „винаги“ ✓"); return }
+        if (Build.VERSION.SDK_INT >= 30) { toast("Избери „Разрешаване винаги“"); startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
+        else requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 3)
+    }
+
+    // ── снимка: камерата → намалена до 1600 px → към сървъра, слага се на картата там, където е направена ──
+    private fun takePhoto() {
+        if (Store.id(this).isEmpty()) { toast("Първо въведи идентификатора"); return }
+        val dir = File(cacheDir, "photos").apply { mkdirs() }
+        val f = File(dir, "p_${System.currentTimeMillis()}.jpg"); photoFile = f
+        val uri = FileProvider.getUriForFile(this, "bg.backyardultra.misho.files", f)
+        val i = Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, uri).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        try { startActivityForResult(i, 7) } catch (e: Exception) { toast("Няма приложение за камера") }
+    }
+
+    @Deprecated("Activity API")
+    override fun onActivityResult(rc: Int, res: Int, data: Intent?) {
+        super.onActivityResult(rc, res, data)
+        val f = photoFile ?: return
+        if (rc != 7 || res != RESULT_OK || !f.exists()) return
+        toast("Качвам снимката…")
+        val fix = TrackService.lastFix
+        io.execute {
+            val msg = try {
+                val rot = when (ExifInterface(f.absolutePath).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) { 6 -> 90f; 3 -> 180f; 8 -> 270f; else -> 0f }
+                val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeFile(f.absolutePath, o)
+                var s = 1; while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= 1600) s *= 2
+                var bm = BitmapFactory.decodeFile(f.absolutePath, BitmapFactory.Options().apply { inSampleSize = s })
+                val k = 1600f / maxOf(bm.width, bm.height)
+                val m = Matrix().apply { if (k < 1f) postScale(k, k); postRotate(rot) }
+                bm = Bitmap.createBitmap(bm, 0, 0, bm.width, bm.height, m, true)
+                val out = ByteArrayOutputStream(); bm.compress(Bitmap.CompressFormat.JPEG, 82, out)
+                val body = JSONObject().put("id", Store.id(this)).put("data", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)).put("t", System.currentTimeMillis() / 1000)
+                if (fix != null && System.currentTimeMillis() - fix.time < 300000) body.put("lat", fix.latitude).put("lng", fix.longitude)
+                val r = Net.req(Store.server(this) + "/loc/photo", "POST", body.toString().toByteArray(), timeout = 60000)
+                f.delete()
+                if (r.first == 200 && r.second.contains("\"ok\":true")) "Снимката е на картата ✓" else "Не се качи: " + (if (r.first < 0) "няма връзка" else r.second.take(80))
+            } catch (e: Exception) { "Грешка: " + e.message }
+            ui.post { toast(msg) }
+        }
+    }
+
+    private fun toast(s: String) = android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show()
+}
