@@ -73,6 +73,7 @@ class TrackService : Service() {
             running = true
             wl = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "misho:track").apply { setReferenceCounted(false); acquire(36 * 3600 * 1000L) }
             startGps()
+            if (p.getBoolean("first", false)) { val t0 = startMs / 1000; io.execute { Net.req(Store.server(this) + "/loc/event", "POST", JSONObject().put("id", Store.id(this)).put("ev", "start").put("t", t0).toString().toByteArray()) } }
             h.postDelayed(tick, 5000); h.postDelayed(msgTick, 20000)
         }
         return START_STICKY

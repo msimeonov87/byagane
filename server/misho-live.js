@@ -134,7 +134,7 @@ function phoneIn(list) {
   const lastX = list[list.length - 1];
   phone = { t: lastX.t, batt: lastX.batt != null ? lastX.batt : phone.batt, acc: lastX.acc, at: Date.now() }; writeJ('phone.json', phone);
   const coroLive = core.trip && core.trip === st.trip && core.status === 1;
-  const stx = list.find(x => x.start); if (stx && !coroLive) { list = list.filter(x => x.t >= stx.t); st = fresh({ trip: 'phone-' + Math.round(stx.t), s0: Math.round(stx.t) }); log('старт от приложението', new Date(st.s0 * 1000).toISOString()); }
+  const stx = list.find(x => x.start); if (stx && !coroLive && !(/^phone-/.test(st.trip) && Math.abs(st.s0 - stx.t) < 300 && !st.ended)) { list = list.filter(x => x.t >= stx.t); st = fresh({ trip: 'phone-' + Math.round(stx.t), s0: Math.round(stx.t) }); log('старт от приложението', new Date(st.s0 * 1000).toISOString()); }
   if (st.ended && list[list.length - 1].t > st.ended + 60) { st.ended = 0; dirty = true; }
   if (!st.s0 || (!coroLive && list[0].t - (st.lt || st.s0) > 3 * 3600)) { st = fresh({ trip: 'phone-' + Math.round(list[0].t), s0: Math.round(list[0].t) }); log('ново бягане (телефон)', new Date(st.s0 * 1000).toISOString()); }
   addPts(list.map(x => [Math.round(x.lat * 1e6) / 1e6, Math.round(x.lon * 1e6) / 1e6, Math.round(x.t)]), 'p');
@@ -419,8 +419,8 @@ async function liveJson(q) {
   const fromWatch = core.trip && core.trip === st.trip && !core.old;
   const res = Object.assign({ ok: true, now }, fromWatch ? core : {});
   if (!fromWatch) {
-    if (st.covP.length && st.s0) {   // само от телефона
-      res.status = !st.ended && now - st.lt < 3 * 3600 ? 1 : 0; res.updated = st.lt; res.src = 'phone';
+    if ((st.covP.length || /^phone-/.test(st.trip)) && st.s0) {   // само от телефона
+      res.status = !st.ended && now - (st.lt || st.s0) < 3 * 3600 ? 1 : 0; res.updated = st.lt || st.s0; res.src = 'phone';
       res.detail = { km: st.cum / 1000, sec: Math.max(0, (st.ended || st.lt) - st.s0), startMs: st.s0 * 1000, status: st.ended ? 4 : null };
     } else res.status = 0;
   } else if (st.covP.length) res.src = 'mix';
@@ -587,7 +587,9 @@ http.createServer(async (req, res) => {
       const raw = await new Promise(r => { let b = ''; req.on('data', d => { b += d; if (b.length > 1e4) req.destroy(); }); req.on('end', () => r(b)); });
       let o = {}; try { o = JSON.parse(raw); } catch (e) {}
       if (!cfg.phoneId || o.id !== cfg.phoneId) return send(403, 'application/json', '{"ok":false}');
-      if (o.ev === 'stop' && st.covP.length) { st.ended = Math.round(+o.t || Date.now() / 1000); dirty = true; log('стоп от приложението'); }
+      const coroLive = core.trip && core.trip === st.trip && core.status === 1;
+      if (o.ev === 'start' && !coroLive) { st = fresh({ trip: 'phone-' + Math.round(+o.t || Date.now() / 1000), s0: Math.round(+o.t || Date.now() / 1000) }); dirty = true; log('старт от приложението'); }
+      if (o.ev === 'stop' && (st.covP.length || /^phone-/.test(st.trip))) { st.ended = Math.round(+o.t || Date.now() / 1000); dirty = true; log('стоп от приложението'); }
       return send(200, 'application/json', '{"ok":true}');
     }
     if (u.pathname === '/api/today') { const r = activeRace() || datedRace(); return send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, race: r || '', link: link() })); }
