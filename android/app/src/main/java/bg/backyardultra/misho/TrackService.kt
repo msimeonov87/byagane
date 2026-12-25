@@ -128,6 +128,7 @@ class TrackService : Service() {
         val o = JSONObject().put("device_id", Store.id(this)).put("lat", l.latitude).put("lon", l.longitude)
             .put("timestamp", l.time / 1000.0).put("accuracy", if (l.hasAccuracy()) l.accuracy.toDouble() else 0.0)
             .put("altitude", if (l.hasAltitude()) l.altitude else 0.0).put("battery", JSONObject().put("level", battery(this) / 100.0))
+        watchBatt()?.let { o.put("watch", it) }
         val p = Store.prefs(this)
         if (p.getBoolean("first", false)) { o.put("start", true); p.edit().putBoolean("first", false).apply() }
         Store.enqueue(this, o)
@@ -208,6 +209,24 @@ class TrackService : Service() {
         val p = Store.prefs(this); val b0 = p.getInt("batt0", -1); val t0 = p.getLong("battT", 0L); val h = (System.currentTimeMillis() - t0) / 3600000.0
         if (b0 < 0 || h < 0.2) return ""
         val used = b0 - battery(this); return if (used <= 0) "" else " · от старта: −$used%% за %.1f ч ≈ %.1f%%/ч".format(h, used / h)
+    }
+
+    /** батерията на часовника COROS, ако телефонът я знае (свързано Bluetooth устройство); иначе null */
+    private var watchAt = 0L; private var watchVal: Int? = null
+    @SuppressLint("MissingPermission")
+    private fun watchBatt(): Int? {
+        val now = System.currentTimeMillis(); if (now - watchAt < 120000) return watchVal
+        watchAt = now; watchVal = null
+        try {
+            if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED) return null
+            val bm = getSystemService(android.bluetooth.BluetoothManager::class.java) ?: return null
+            for (d in bm.adapter?.bondedDevices ?: emptySet()) {
+                val n = (d.name ?: "").uppercase(); if (!n.contains("COROS") && !n.contains("PACE") && !n.contains("APEX") && !n.contains("VERTIX") && !n.contains("NOMAD")) continue
+                val lvl = d.javaClass.getMethod("getBatteryLevel").invoke(d) as Int
+                if (lvl in 0..100) { if (watchVal == null) Store.log(this, "часовник ${d.name}: $lvl%"); watchVal = lvl; break }
+            }
+        } catch (e: Exception) {}
+        return watchVal
     }
 
     private fun fmtTime(ms: Long): String { val s = ms / 1000; return "%d:%02d".format(s / 3600, s / 60 % 60) }

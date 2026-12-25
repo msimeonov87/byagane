@@ -169,7 +169,7 @@ function passAt(j,g){ // час (ms), когато е минат км g по GPS
   if(t0==null)return null;if(t1==null)return (j.last?j.last.t:t0)*1000;
   return (t0+(t1-t0)*(g-i*st)/st)*1000}
 // ── батерия на телефона ──
-const battTxt=j=>j&&j.phone&&j.phone.batt!=null&&NOW()/1000-j.phone.t<1800?' · 🔋 телефон '+j.phone.batt+'%':'';
+const battTxt=j=>j&&j.phone&&NOW()/1000-j.phone.t<1800?(j.phone.batt!=null?' · 🔋 телефон '+j.phone.batt+'%':'')+(j.phone.watch!=null?' · ⌚ часовник '+j.phone.watch+'%':''):'';
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 // ── снимки по трасето ──
 let phLayer=null,phIds='';

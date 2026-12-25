@@ -232,6 +232,7 @@ class MainActivity : Activity() {
         val need = mutableListOf<String>()
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) { need += Manifest.permission.ACCESS_FINE_LOCATION; need += Manifest.permission.ACCESS_COARSE_LOCATION }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) need += Manifest.permission.POST_NOTIFICATIONS
+        if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED && !Store.prefs(this).getBoolean("btAsked", false)) { need += Manifest.permission.BLUETOOTH_CONNECT; Store.prefs(this).edit().putBoolean("btAsked", true).apply() }
         if (need.isNotEmpty()) { requestPermissions(need.toTypedArray(), 1); return }
         TrackService.start(this); ui.postDelayed({ refresh() }, 500)
         if (!(getSystemService(POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)) ui.postDelayed({ battery() }, 1500)

@@ -132,7 +132,7 @@ function phoneIn(list) {
     .sort((a, b) => a.t - b.t);
   if (!list.length) return 0;
   const lastX = list[list.length - 1];
-  phone = { t: lastX.t, batt: lastX.batt != null ? lastX.batt : phone.batt, acc: lastX.acc, at: Date.now() }; writeJ('phone.json', phone);
+  phone = { t: lastX.t, batt: lastX.batt != null ? lastX.batt : phone.batt, watch: lastX.watch != null && lastX.watch >= 0 ? lastX.watch : phone.watch, acc: lastX.acc, at: Date.now() }; writeJ('phone.json', phone);
   const coroLive = core.trip && core.trip === st.trip && core.status === 1;
   const stx = list.find(x => x.start); if (stx && !coroLive && !(/^phone-/.test(st.trip) && Math.abs(st.s0 - stx.t) < 300 && !st.ended)) { list = list.filter(x => x.t >= stx.t); st = fresh({ trip: 'phone-' + Math.round(stx.t), s0: Math.round(stx.t) }); log('старт от приложението', new Date(st.s0 * 1000).toISOString()); }
   if (st.ended && list[list.length - 1].t > st.ended + 60) { st.ended = 0; dirty = true; }
@@ -154,7 +154,7 @@ function parseLoc(q, raw) {   // заявка от Traccar Client: параме�
       const L = o.location || o, c = L.coords || L;
       const b = L.battery || o.battery || {};
       out.push({ id: String(o.device_id || L.device_id || (L.extras && L.extras.device_id) || q.get('id') || q.get('deviceid') || ''), lat: num(c.latitude != null ? c.latitude : c.lat), lon: num(c.longitude != null ? c.longitude : c.lon),
-        start: !!(o.start || L.start), t: ts(L.timestamp || o.timestamp), acc: num(c.accuracy), batt: b.level != null ? Math.round(b.level <= 1 ? b.level * 100 : b.level) : null });
+        watch: o.watch != null ? +o.watch : null, start: !!(o.start || L.start), t: ts(L.timestamp || o.timestamp), acc: num(c.accuracy), batt: b.level != null ? Math.round(b.level <= 1 ? b.level * 100 : b.level) : null });
     }
   } else {
     const f = raw ? new URLSearchParams(raw) : new URLSearchParams();
@@ -173,7 +173,7 @@ async function query(live) {
   return (JSON.parse(r.body.toString('utf8')).data || {}).sportLiveTrip || {};
 }
 
-let wasActive = false, lastPoll = 0;
+let wasActive = false, lastPoll = 0, lastDetailSave = 0;
 async function poll() {
   lastPoll = Date.now();
   if (!cfg.liveUrl) return;
@@ -183,7 +183,7 @@ async function poll() {
   if (t.sportDetailFileUrl) {
     try {
       const r = await get(t.sportDetailFileUrl);
-      if (r.code === 200) { const d = JSON.parse(r.body.toString('utf8')), x = d.datas || {};
+      if (r.code === 200) { const d = JSON.parse(r.body.toString('utf8')), x = d.datas || {}; if (!lastDetailSave || Date.now() - lastDetailSave > 600000) { lastDetailSave = Date.now(); writeJ('coros-detail.json', d); }   // за проверка какво още праща COROS (напр. батерия)
         c.detail = { km: x['6'] != null ? +x['6'] / 100000 : null, sec: x['2'] != null ? Math.round(+x['2'] / 1000) : null, startMs: +d.start_time || null, status: d.sport_status || null }; }
     } catch (e) {}
   }
@@ -457,7 +457,7 @@ async function liveJson(q) {
       res.detail = { km: st.cum / 1000, sec: Math.max(0, (st.ended || st.lt) - st.s0), startMs: st.s0 * 1000, status: st.ended ? 4 : null };
     } else res.status = 0;
   } else if (st.covP.length) res.src = 'mix';
-  if (phone.t && now - phone.t < 6 * 3600) res.phone = { batt: phone.batt, t: phone.t };
+  if (phone.t && now - phone.t < 6 * 3600) res.phone = { batt: phone.batt, watch: phone.watch != null ? phone.watch : undefined, t: phone.t };
   res.gpsKm = st.cum / 1000; res.step = STEP; res.rev = st.rev; res.marks = st.marks.map(x => x + st.t0);
   const lp = st.raw[st.raw.length - 1]; if (lp) res.last = { lat: lp[0], lng: lp[1], t: lp[2] };
   const since = +q.get('since') || 0; res.track = st.simp.filter(p => p[2] > since);
