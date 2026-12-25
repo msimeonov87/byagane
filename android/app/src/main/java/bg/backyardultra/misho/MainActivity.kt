@@ -65,7 +65,8 @@ class MainActivity : Activity() {
         fun tv(t: String, size: Float, col: Int = Color.WHITE, bold: Boolean = false) = TextView(this).apply { text = t; textSize = size; setTextColor(col); if (bold) typeface = Typeface.DEFAULT_BOLD }
         fun btn(t: String, bg: Int = SOFT, fg: Int = Color.WHITE, h: Int = 52, click: () -> Unit) = Button(this).apply {
             text = t; isAllCaps = false; textSize = 16f; setTextColor(fg); background = round(bg); setOnClickListener { click() }
-            layoutParams = LinearLayout.LayoutParams(-1, dp(h)).apply { topMargin = dp(10) } }
+            minHeight = dp(h); setPadding(dp(14), dp(10), dp(14), dp(10))
+            layoutParams = LinearLayout.LayoutParams(-1, if (h > 60) dp(h) else -2).apply { topMargin = dp(10) } }
 
         root.addView(tv("Мишо на живо", 26f, YEL, true))
         warn = tv("", 15f, Color.WHITE, true).apply { background = round(Color.parseColor("#8B1A1A"), 12); setPadding(dp(12), dp(10), dp(12), dp(10)); visibility = View.GONE; setOnClickListener { bgLocation() } }
@@ -81,7 +82,6 @@ class MainActivity : Activity() {
         root.addView(btn("🌍  Отвори страницата на живо") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(todayLink ?: Store.server(this)))) })
         root.addView(btn("🔗  Сподели връзката") { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Следи ме на живо: " + (todayLink ?: Store.server(this))), "Сподели връзката")) })
         root.addView(btn("🗺  Карта") { startActivity(Intent(this, MapActivity::class.java).putExtra("url", todayLink ?: Store.server(this))) })
-        modeBtn = btn("") { val p = Store.prefs(this); p.edit().putBoolean("eco", !p.getBoolean("eco", false)).apply(); refresh(); if (TrackService.running) toast("Режимът се сменя при следващия старт") }; root.addView(modeBtn)
 
         root.addView(tv("💬 Съобщения от следящите", 16f, YEL, true).apply { setPadding(0, dp(26), 0, 0) })
         val quick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -105,6 +105,10 @@ class MainActivity : Activity() {
         root.addView(tv("Настройки за дълго бягане", 16f, YEL, true).apply { setPadding(0, dp(26), 0, 0) })
         root.addView(tv("Направи ги веднъж – иначе телефонът може да спре проследяването при заключен екран.", 13f, Color.parseColor("#B8B8B0")))
         root.addView(btn("🔋  Батерия: без ограничения") { battery() })
+        modeBtn = btn("") { val p = Store.prefs(this); val eco = !p.getBoolean("eco", false)
+            android.app.AlertDialog.Builder(this).setMessage(if (eco) "Икономичен режим: точка на минута – пести батерия, но следата е груба. Само за много дълги бягания." else "Висока точност: точка на всеки 15 м – за бягане.")
+                .setPositiveButton("Смени") { _, _ -> p.edit().putBoolean("eco", eco).apply(); refresh(); if (TrackService.running) toast("Важи от следващия СТАРТ") }.setNegativeButton("Отказ", null).show() }
+        root.addView(modeBtn)
         root.addView(btn("📍  Местоположение: разреши „винаги“") { bgLocation() })
 
         root.addView(tv("Връзка със сървъра", 16f, YEL, true).apply { setPadding(0, dp(26), 0, 0) })
