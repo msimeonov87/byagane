@@ -55,6 +55,7 @@ class TrackService : Service() {
     private var sending = false
     private var lastGpsMs = 0L
     private var autoEco = false
+    private var lastBattLog = System.currentTimeMillis()
     private var tts: TextToSpeech? = null
     private var ttsOk = false
 
@@ -75,7 +76,7 @@ class TrackService : Service() {
         if (intent == null && !p.getBoolean("on", false)) { stopSelf(); return START_NOT_STICKY }   // рестарт от системата, а проследяването е спряно
         if (!running) {
             val fresh = !p.getBoolean("on", false)
-            if (fresh) p.edit().putBoolean("first", true).putBoolean("on", true).putLong("start", System.currentTimeMillis()).putFloat("km", 0f).putLong("msgSince", System.currentTimeMillis() / 1000).apply()
+            if (fresh) p.edit().putInt("batt0", battery(this)).putLong("battT", System.currentTimeMillis()).putBoolean("first", true).putBoolean("on", true).putLong("start", System.currentTimeMillis()).putFloat("km", 0f).putLong("msgSince", System.currentTimeMillis() / 1000).apply()
             startMs = p.getLong("start", System.currentTimeMillis()); km = p.getFloat("km", 0f).toDouble()
             try { if (Build.VERSION.SDK_INT >= 29) startForeground(NID, notif(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) else startForeground(NID, notif()) }
             catch (e: Exception) { Store.log(this, "не може да тръгне на преден план: ${e.message}"); stopSelf(); return START_NOT_STICKY }
@@ -146,6 +147,7 @@ class TrackService : Service() {
         val limit = if (ecoNow) 180000L else 120000L
         if (now - lastGpsMs > limit) { Store.log(this, "GPS мълчи ${(now - lastGpsMs) / 1000} сек – рестартирам го"); startGps(); netOn(true); lastGpsMs = now - limit / 2 }
         val b = battery(this)
+        if (now - lastBattLog > 15 * 60000L) { lastBattLog = now; Store.log(this, "батерия $b%" + (if (charging(this)) " (зарежда)" else "") + battRate()) }
         if (!autoEco && b <= 20 && !charging(this)) { autoEco = true; Store.log(this, "батерия $b% – минавам на икономичен режим"); startGps() }
         else if (autoEco && (b >= 30 || charging(this))) { autoEco = false; Store.log(this, "батерия $b% – обратно на висока точност"); startGps() }
     }
@@ -201,6 +203,13 @@ class TrackService : Service() {
         } catch (e: Exception) {}
     }
 
+    /** разход от старта: % на час (без времето на зарядно не се отчита отделно) */
+    private fun battRate(): String {
+        val p = Store.prefs(this); val b0 = p.getInt("batt0", -1); val t0 = p.getLong("battT", 0L); val h = (System.currentTimeMillis() - t0) / 3600000.0
+        if (b0 < 0 || h < 0.2) return ""
+        val used = b0 - battery(this); return if (used <= 0) "" else " · от старта: −$used%% за %.1f ч ≈ %.1f%%/ч".format(h, used / h)
+    }
+
     private fun fmtTime(ms: Long): String { val s = ms / 1000; return "%d:%02d".format(s / 3600, s / 60 % 60) }
 
     private fun notif(): Notification {
@@ -221,7 +230,7 @@ class TrackService : Service() {
         h.removeCallbacksAndMessages(null)
         running = false
         Store.prefs(this).edit().putBoolean("on", false).apply()
-        Store.log(this, "СТОП · %.2f км".format(km))
+        Store.log(this, "СТОП · %.2f км · батерия ${battery(this)}%%".format(km) + battRate())
         io.execute {
             val lines = Store.pending(this, 300); if (lines.isNotEmpty()) { val r = Net.req(Store.server(this) + "/loc", "POST", Store.toArray(lines).toString().toByteArray()); if (r.first in 200..299) Store.drop(this, lines.size) }
             Net.req(Store.server(this) + "/loc/event", "POST", JSONObject().put("id", Store.id(this)).put("ev", "stop").put("t", System.currentTimeMillis() / 1000).toString().toByteArray())
