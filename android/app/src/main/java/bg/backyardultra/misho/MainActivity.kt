@@ -30,6 +30,7 @@ import android.widget.TextView
 import androidx.core.content.FileProvider
 import androidx.exifinterface.media.ExifInterface
 import org.json.JSONObject
+import java.util.Locale
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.Executors
@@ -46,6 +47,11 @@ class MainActivity : Activity() {
     private lateinit var upd: Button
     private lateinit var race: TextView
     private lateinit var modeBtn: Button
+    private lateinit var raceCard: TextView
+    private lateinit var msgList: TextView
+    private lateinit var msgIn: EditText
+    private lateinit var ttsBtn: Button
+    private lateinit var diary: TextView
     private var photoFile: File? = null
 
     private val YEL = Color.parseColor("#FFD60A"); private val INK = Color.parseColor("#1D1D1B"); private val SOFT = Color.parseColor("#2A2A27")
@@ -66,13 +72,33 @@ class MainActivity : Activity() {
         root.addView(warn, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         upd = btn("", Color.parseColor("#1E6FD9")) {}.apply { visibility = View.GONE }; root.addView(upd)
         race = tv("", 15f, YEL).apply { setPadding(0, dp(10), 0, 0); visibility = View.GONE }; root.addView(race)
+        raceCard = tv("", 17f, Color.WHITE).apply { background = round(SOFT, 14); setPadding(dp(14), dp(12), dp(14), dp(12)); visibility = View.GONE; setLineSpacing(0f, 1.15f) }
+        root.addView(raceCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         status = tv("", 18f).apply { setPadding(0, dp(14), 0, dp(6)) }; root.addView(status)
         info = tv("", 14f, Color.parseColor("#B8B8B0")); root.addView(info)
         big = btn("▶  СТАРТ", YEL, INK, 96) { toggle() }.apply { textSize = 26f; typeface = Typeface.DEFAULT_BOLD }; root.addView(big)
         root.addView(btn("📷  Снимка на трасето") { takePhoto() })
         root.addView(btn("🌍  Отвори страницата на живо") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(todayLink ?: Store.server(this)))) })
         root.addView(btn("🔗  Сподели връзката") { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Следи ме на живо: " + (todayLink ?: Store.server(this))), "Сподели връзката")) })
+        root.addView(btn("🗺  Карта") { startActivity(Intent(this, MapActivity::class.java).putExtra("url", todayLink ?: Store.server(this))) })
         modeBtn = btn("") { val p = Store.prefs(this); p.edit().putBoolean("eco", !p.getBoolean("eco", false)).apply(); refresh(); if (TrackService.running) toast("Режимът се сменя при следващия старт") }; root.addView(modeBtn)
+
+        root.addView(tv("💬 Съобщения от следящите", 16f, YEL, true).apply { setPadding(0, dp(26), 0, 0) })
+        val quick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for (q in listOf("👍 Добре съм", "Благодаря! ❤️", "Тежко е, но продължавам 💪")) quick.addView(Button(this).apply { text = q; isAllCaps = false; textSize = 13f; setTextColor(Color.WHITE); background = round(SOFT, 12); setOnClickListener { reply(q) } }, LinearLayout.LayoutParams(0, dp(56), 1f).apply { setMargins(dp(2), dp(8), dp(2), 0) })
+        root.addView(quick)
+        msgIn = EditText(this).apply { hint = "Отговор (вижда се на страницата като „Мишо“)"; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY); background = round(SOFT, 10); setPadding(dp(12), dp(10), dp(12), dp(10)) }
+        root.addView(msgIn, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        root.addView(btn("Изпрати отговора") { val t = msgIn.text.toString().trim(); if (t.isNotEmpty()) reply(t) })
+        ttsBtn = btn("") { val p = Store.prefs(this); p.edit().putBoolean("tts", !p.getBoolean("tts", false)).apply(); refresh(); if (TrackService.running) toast("Важи от следващия СТАРТ") }; root.addView(ttsBtn)
+        msgList = tv("", 15f, Color.WHITE).apply { setPadding(0, dp(10), 0, 0) }; root.addView(msgList)
+
+        root.addView(tv("Още", 16f, YEL, true).apply { setPadding(0, dp(26), 0, 0) })
+        root.addView(btn("🏁  Пробно състезание (трак, пунктове, време)") { startActivity(Intent(this, RaceActivity::class.java)) })
+        diary = tv("", 12f, Color.parseColor("#B8B8B0")).apply { setPadding(0, dp(8), 0, 0); visibility = View.GONE; typeface = Typeface.MONOSPACE }
+        root.addView(btn("📋  Дневник (грешки, пропуски, рестарти)") { diary.visibility = if (diary.visibility == View.GONE) View.VISIBLE else View.GONE; diary.text = Store.readLog(this, 60) })
+        root.addView(diary)
+        root.addView(tv("💡 Старт/Стоп и от бързите настройки: дръпни горе два пъти надолу → ✏️ → добави „Мишо на живо“.", 13f, Color.parseColor("#B8B8B0")).apply { setPadding(0, dp(10), 0, 0) })
 
         root.addView(tv("Настройки за дълго бягане", 16f, YEL, true).apply { setPadding(0, dp(26), 0, 0) })
         root.addView(tv("Направи ги веднъж – иначе телефонът може да спре проследяването при заключен екран.", 13f, Color.parseColor("#B8B8B0")))
@@ -120,7 +146,40 @@ class MainActivity : Activity() {
         }
     }
 
-    private val loop = object : Runnable { override fun run() { refresh(); ui.postDelayed(this, 2000) } }
+    private var lastNet = 0L
+    private val loop = object : Runnable { override fun run() {
+        refresh()
+        if (System.currentTimeMillis() - lastNet > 30000) { lastNet = System.currentTimeMillis(); io.execute { loadRace(); loadMsgs() } }
+        ui.postDelayed(this, 2000) } }
+
+    private fun hms(s0: Long): String { val s = kotlin.math.abs(s0); return "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) }
+    private fun loadRace() {   // следващият пункт и разликата спрямо плана (сървърът ги смята от плана)
+        val r = Net.req(Store.server(this) + "/api/race-status"); if (r.first != 200) return
+        try {
+            val j = JSONObject(r.second); val name = j.optString("race")
+            if (name.isEmpty() || !j.optBoolean("live")) { ui.post { raceCard.visibility = View.GONE }; return }
+            val sb = StringBuilder("🏁 $name · %.2f км".format(j.optDouble("km")))
+            if (!j.isNull("delta") && j.has("delta")) { val d = j.optLong("delta"); sb.append("\n" + (if (d > 0) "⏱ +" + hms(d) + " зад плана" else "⏱ −" + hms(d) + " пред плана")) }
+            j.optJSONObject("next")?.let { n -> sb.append("\n➡ ${n.optString("n")} (км %.1f): още %.2f км · по план след %s".format(n.optDouble("k"), n.optDouble("left"), hms(n.optLong("eta")))) }
+            if (j.has("finishEta")) sb.append("\n🏆 Финал по сегашното темпо за " + hms(j.optLong("finishEta")))
+            ui.post { raceCard.text = sb.toString(); raceCard.visibility = View.VISIBLE }
+        } catch (e: Exception) {}
+    }
+    private fun loadMsgs() {
+        val r = Net.req(Store.server(this) + "/api/msgs?since=" + (System.currentTimeMillis() / 1000 - 24 * 3600)); if (r.first == 200) try { JSONObject(r.second).optJSONArray("msgs")?.let { Store.saveMsgs(this, it) } } catch (e: Exception) {}
+        val a = Store.msgs(this); val fmt = java.text.SimpleDateFormat("HH:mm", Locale.getDefault())
+        val sb = StringBuilder()
+        for (i in a.length() - 1 downTo maxOf(0, a.length() - 30)) { val m = a.getJSONObject(i); sb.append((if (m.optBoolean("me")) "↩ " else "") + m.optString("n") + " · " + fmt.format(java.util.Date(m.optLong("t") * 1000)) + "\n" + m.optString("m") + "\n\n") }
+        ui.post { msgList.text = if (sb.isEmpty()) "Още няма съобщения." else sb.toString().trim() }
+    }
+    private fun reply(t: String) {
+        if (Store.id(this).isEmpty()) { toast("Първо въведи идентификатора"); return }
+        io.execute {
+            val r = Net.req(Store.server(this) + "/loc/msg", "POST", JSONObject().put("id", Store.id(this)).put("m", t).toString().toByteArray())
+            ui.post { if (r.first == 200 && r.second.contains("\"ok\":true")) { toast("✓ Изпратено"); msgIn.setText("") } else toast("Не се изпрати: " + (if (r.first < 0) "няма връзка" else r.second.take(60))) }
+            loadMsgs()
+        }
+    }
 
     private fun refresh() {
         val on = TrackService.running
@@ -135,6 +194,7 @@ class MainActivity : Activity() {
         val gps = if (!on) "" else if (f == null) "Търси GPS…" else "GPS ±%.0f м".format(f.accuracy)
         val sent = if (TrackService.lastSentMs > 0) "изпратено преди %d сек".format((System.currentTimeMillis() - TrackService.lastSentMs) / 1000) else ""
         val eco = Store.prefs(this).getBoolean("eco", false)
+        ttsBtn.text = if (Store.prefs(this).getBoolean("tts", false)) "🔊  Чети съобщенията на глас: ВКЛ." else "🔈  Чети съобщенията на глас: изкл."
         modeBtn.text = if (eco) "🔋  Режим: икономичен (точка на минута) – смени" else "⚡  Режим: висока точност (за бягане) – смени"
         val bgOk = Build.VERSION.SDK_INT < 29 || checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
         val batOk = (getSystemService(POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)

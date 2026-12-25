@@ -286,6 +286,15 @@ const cfgCache = readJ('races.json', {});
 // състезания, зададени направо тук (/admin): име → { target 'ч:мм:сс', start 'гггг-мм-ддTчч:мм' или '', cps [{n,k}], km, route {len,enc} }
 let myRaces = readJ('myraces.json', {});
 const tsec = x => { const m = String(x || '').trim().match(/^(\d+):(\d{2})(?::(\d{2}))?$/); return m ? (+m[1]) * 3600 + (+m[2]) * 60 + (+(m[3] || 0)) : 0; };
+function saveRace(o) {
+  const name = String(o.name || '').trim().slice(0, 60);
+  if (!name || !tsec(o.target) || !(+o.km > 0)) return { ok: false, msg: 'име, време и дистанция' };
+  const prev = myRaces[name] || {};
+  myRaces[name] = { target: String(o.target), km: +o.km, start: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(o.start || '') ? o.start : '', date: /^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? o.date : '',
+    cps: (o.cps || []).filter(c => +c.k > 0 && +c.k < +o.km).map(c => ({ n: String(c.n || '').slice(0, 40), k: +c.k })).slice(0, 60),
+    route: o.route && o.route.enc ? { len: +o.route.len, enc: String(o.route.enc) } : (prev.route || null) };
+  writeJ('myraces.json', myRaces); return { ok: true };
+}
 function localCfg(r) {
   const T = tsec(r.target), D = +r.km || (r.route ? +r.route.len : 0);
   const cps = (r.cps || []).filter(c => c.k > 0 && c.k < D).sort((a, b) => a.k - b.k).map(c => [c.n || ('Пункт ' + c.k), c.k]).concat([['Финал', D]]);
@@ -322,6 +331,30 @@ async function ubCps() {   // пунктовете на Ultrabalaton са в с�
   const t = c.body.toString('utf8'), m = t.match(/cps:\[(\[[^;]*?\])\]\}/), o = t.match(/officialKm:([\d.]+),trackKm:([\d.]+)/);
   try { ubCache = { cps: JSON.parse('[' + m[1].replace(/'/g, '"') + ']'), scale: o ? (+o[2]) / (+o[1]) : 1 }; } catch (e) {}
   return ubCache;
+}
+
+// пунктовете и планът на състезание (като в /admin): cps = [[име, км по трака]]
+async function raceInfo(race) {
+  const c = await raceCfg(race), plan = c.plan, km = plan ? +plan.km : (c.test ? +c.test.km : 0);
+  let cps = [], scale = 1;
+  if (c.test) cps = c.test.cps;
+  else if (race === 'Ultrabalaton') { const u = await ubCps(); cps = u ? u.cps : []; scale = u ? u.scale : 1; }
+  else cps = realTest(race, plan || { km }).cps;
+  return { plan, km, start: c.test && c.test.start ? c.test.start / 1000 : 0, cps: cps.map(p => [p[0], +p[1] * scale]) };
+}
+async function raceStatus(race) {
+  const now = Date.now() / 1000, fromWatch = core.trip && core.trip === st.trip && core.detail && core.detail.km != null;
+  const kmG = st.cum / 1000, kmW = fromWatch ? +core.detail.km : 0, f = kmG > 0.05 && kmW > 0 ? Math.min(1.03, Math.max(0.97, kmW / kmG)) : 1, km = kmG * f;
+  const live = !st.ended && st.s0 && now - (st.lt || st.s0) < 3 * 3600;
+  const o = { ok: true, race: race || '', km: Math.round(km * 100) / 100, live: !!live, start: st.s0 || 0, elapsed: live ? Math.round(now - st.s0) : 0 };
+  if (!race) return o;
+  const R = await raceInfo(race); if (!R.plan) { o.cps = R.cps; return o; }
+  const start = R.start || st.s0, el = now - start, pNow = planAt(R.plan, km), ratio = pNow > 600 ? el / pNow : 1;
+  o.total = R.plan.total; o.raceKm = R.km; o.delta = live && km > 0.2 ? Math.round(el - pNow) : null; o.elapsed = live ? Math.round(el) : 0;
+  const nx = R.cps.find(c => c[1] > km + 0.05);
+  if (nx) { const pc = planAt(R.plan, nx[1]); o.next = { n: nx[0], k: Math.round(nx[1] * 10) / 10, left: Math.round((nx[1] - km) * 100) / 100, plan: Math.round(pc), eta: Math.round((pc - pNow) * ratio) }; }
+  o.finishEta = Math.round(R.plan.total * ratio);
+  return o;
 }
 
 // ── тревога: стои на място (само по време на състезание) и слаба батерия на телефона ──
@@ -592,6 +625,15 @@ http.createServer(async (req, res) => {
       if (o.ev === 'stop' && (st.covP.length || /^phone-/.test(st.trip))) { st.ended = Math.round(+o.t || Date.now() / 1000); dirty = true; log('стоп от приложението'); }
       return send(200, 'application/json', '{"ok":true}');
     }
+    if (u.pathname === '/api/race-status') { const r = q.get('race') || activeRace() || datedRace() || ''; try { return send(200, 'application/json; charset=utf-8', JSON.stringify(await raceStatus(r))); } catch (e) { return send(200, 'application/json', JSON.stringify({ ok: false, msg: e.message })); } }
+    if ((u.pathname === '/loc/msg' || u.pathname === '/loc/race') && req.method === 'POST') {   // от приложението (удостоверява се с идентификатора)
+      const raw = await new Promise(r => { let b = ''; req.on('data', d => { b += d; if (b.length > 3e6) req.destroy(); }); req.on('end', () => r(b)); });
+      let o = {}; try { o = JSON.parse(raw); } catch (e) {}
+      if (!cfg.phoneId || o.id !== cfg.phoneId) return send(403, 'application/json', '{"ok":false,"msg":"грешен идентификатор"}');
+      const res = u.pathname === '/loc/msg' ? await addMsg('', o.m, true) : saveRace(o);
+      return send(200, 'application/json; charset=utf-8', JSON.stringify(res));
+    }
+    if (u.pathname === '/api/races') { const td = today(); return send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, plan: (sheetList.races || []).filter(r => r.date >= td).map(r => ({ name: r.name, date: r.date })), mine: Object.keys(myRaces).map(n => ({ name: n, date: myRaces[n].date || '', km: myRaces[n].km, target: myRaces[n].target })) })); }
     if (u.pathname === '/api/today') { const r = activeRace() || datedRace(); return send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, race: r || '', link: link() })); }
     if (u.pathname === '/api/msgs') { const sn = +q.get('since') || 0; return send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, msgs: msgs.filter(x => x.t >= sn).slice(-50) })); }
     if (u.pathname === '/loc/photo' && req.method === 'POST') {   // снимка от приложението (удостоверява се с идентификатора на телефона)
@@ -635,14 +677,7 @@ http.createServer(async (req, res) => {
       const raw = await new Promise(r => { let b = ''; req.on('data', d => { b += d; if (b.length > 3e6) req.destroy(); }); req.on('end', () => r(b)); });
       let o; try { o = JSON.parse(raw); } catch (e) { return send(400, 'application/json', '{"ok":false,"msg":"bad json"}'); }
       if (o.del) { delete myRaces[o.del]; if (cfg.race === o.del) { cfg.race = ''; saveCfg(); } writeJ('myraces.json', myRaces); return send(200, 'application/json', '{"ok":true}'); }
-      const name = String(o.name || '').trim().slice(0, 60);
-      if (!name || !tsec(o.target) || !(+o.km > 0)) return send(200, 'application/json', '{"ok":false,"msg":"име, време и дистанция"}');
-      const prev = myRaces[name] || {};
-      myRaces[name] = { target: String(o.target), km: +o.km, start: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(o.start || '') ? o.start : '', date: /^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? o.date : '',
-        cps: (o.cps || []).filter(c => +c.k > 0 && +c.k < +o.km).map(c => ({ n: String(c.n || '').slice(0, 40), k: +c.k })).slice(0, 60),
-        route: o.route && o.route.enc ? { len: +o.route.len, enc: String(o.route.enc) } : (prev.route || null) };
-      writeJ('myraces.json', myRaces);
-      return send(200, 'application/json', '{"ok":true}');
+      return send(200, 'application/json; charset=utf-8', JSON.stringify(saveRace(o)));
     }
     if (u.pathname === '/admin') {
       if (!okKey(q, req)) return send(403, 'text/plain; charset=utf-8', 'Нужен е ключ: /admin?key=…');
