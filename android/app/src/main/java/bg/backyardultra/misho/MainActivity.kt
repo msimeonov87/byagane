@@ -96,6 +96,7 @@ class MainActivity : Activity() {
         root.addView(btn("🗑  Изтрий всички съобщения") { android.app.AlertDialog.Builder(this).setMessage("Да изтрия всички съобщения? Изчезват и от страницата.").setPositiveButton("Изтрий") { _, _ -> delMsg(null) }.setNegativeButton("Отказ", null).show() })
 
         root.addView(tv("Още", 16f, YEL, true).apply { setPadding(0, dp(26), 0, 0) })
+        root.addView(btn("📚  Моите бягания (архив)") { if (Store.id(this).isEmpty()) toast("Първо въведи идентификатора") else startActivity(Intent(this, MapActivity::class.java).putExtra("url", Store.server(this) + "/runs?id=" + Uri.encode(Store.id(this)))) })
         root.addView(btn("🏁  Пробно състезание (трак, пунктове, време)") { startActivity(Intent(this, RaceActivity::class.java)) })
         diary = tv("", 12f, Color.parseColor("#B8B8B0")).apply { setPadding(0, dp(8), 0, 0); visibility = View.GONE; typeface = Typeface.MONOSPACE }
         root.addView(btn("📋  Дневник (грешки, пропуски, рестарти)") { diary.visibility = if (diary.visibility == View.GONE) View.VISIBLE else View.GONE; diary.text = Store.readLog(this, 60) })

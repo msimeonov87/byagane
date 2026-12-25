@@ -28,6 +28,37 @@ const saveCfg = () => writeJ('config.json', cfg);
 
 // ── състояние на проследяването ──
 let st = readJ('state.json', null) || fresh();
+// ── архив на бяганията (само за Мишо – вижда се в приложението, не от зрителите): последните 30 ──
+const RUNS = path.join(DATA, 'runs'); fs.mkdirSync(RUNS, { recursive: true });
+function archiveCur() {
+  try {
+    if (!st || !st.s0 || !st.raw || st.raw.length < 5 || st.cum < 200) return;
+    const end = st.ended || st.lt, fromWatch = core.trip && core.trip === st.trip && core.detail && core.detail.km != null;
+    const a = { id: String(st.s0), s0: st.s0, end, km: fromWatch ? +core.detail.km : st.cum / 1000, gpsKm: st.cum / 1000, sec: Math.max(0, end - st.s0), step: STEP, marks: st.marks, track: st.simp.map(p => [p[0], p[1], p[2]]),
+      race: (cfg.cur && cfg.cur.s0 === st.s0 && cfg.cur.race) || '', photos: photos.filter(x => x.t >= st.s0 - 3600 && x.t <= end + 3600),
+      msgs: msgs.filter(x => x.t >= st.s0 - 6 * 3600 && x.t <= end + 3600) };
+    fs.writeFileSync(path.join(RUNS, a.id + '.json'), JSON.stringify(a));
+    const all = fs.readdirSync(RUNS).filter(f => /^\d+\.json$/.test(f)).sort(); all.slice(0, Math.max(0, all.length - 30)).forEach(f => fs.unlinkSync(path.join(RUNS, f)));
+    log('архивирано бягане', new Date(st.s0 * 1000).toISOString(), (st.cum / 1000).toFixed(2) + ' км');
+  } catch (e) { log('архив грешка', e.message); }
+}
+function newRun(extra) { archiveCur(); return fresh(extra); }
+function runList() {
+  return fs.readdirSync(RUNS).filter(f => /^\d+\.json$/.test(f)).sort().reverse().map(f => { try { const a = JSON.parse(fs.readFileSync(path.join(RUNS, f))); return { id: a.id, s0: a.s0, km: a.km, sec: a.sec, race: a.race, photos: (a.photos || []).length }; } catch (e) { return null; } }).filter(Boolean);
+}
+function runJson(id) {
+  try { const a = JSON.parse(fs.readFileSync(path.join(RUNS, String(id).replace(/\D/g, '') + '.json')));
+    return { ok: true, archived: true, now: Math.round(Date.now() / 1000), status: 0, updated: a.end, detail: { km: a.km, sec: a.sec, startMs: a.s0 * 1000, status: 4 }, gpsKm: a.gpsKm, step: a.step, marks: a.marks, track: a.track, last: a.track.length ? { lat: a.track[a.track.length - 1][0], lng: a.track[a.track.length - 1][1], t: a.track[a.track.length - 1][2] } : null, photos: a.photos || [], msgs: a.msgs || [], race: a.race || '', rev: 0 };
+  } catch (e) { return { ok: false, msg: 'Няма такова бягане.' }; }
+}
+function runsHtml(key) {
+  const L = runList(), e = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const d = s => new Date(s * 1000).toLocaleString('bg-BG', { timeZone: 'Europe/Sofia', weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=robots content=noindex><title>Моите бягания</title>
+<style>body{font:16px system-ui;max-width:640px;margin:16px auto;padding:0 14px;color:#1d1d1b}a.r{display:block;background:#f6f5f1;border-radius:14px;padding:12px 14px;margin:10px 0;text-decoration:none;color:inherit}.m{color:#6b6b66;font-size:14px}b{font-size:18px}</style>
+<h1>Моите бягания</h1><p class=m>Последните ${L.length} бягания с проследяване – следата, километрите, снимките и съобщенията. Вижда ги само ти.</p>
+${L.map(r => `<a class=r href="/?run=${r.id}&id=${encodeURIComponent(key)}"><b>${r.race ? '🏁 ' + e(r.race) : 'Бягане'}</b> · ${(+r.km).toFixed(2).replace('.', ',')} км · ${hmsS(r.sec)}<div class=m>${d(r.s0)}${r.photos ? ' · 📷 ' + r.photos : ''}</div></a>`).join('') || '<p class=m>Още няма завършени бягания. Бягането се записва тук, когато започне следващото.</p>'}`;
+}
 function fresh(extra) { return Object.assign({ trip: '', s0: 0, start: 0, mf: '', b: 0, rest: '', raw: [], simp: [], cum: 0, prev: null, marks: [], t0: 0, lt: 0, rev: 0, cov: [], covP: [] }, extra || {}); }
 if (!st.covP) st.covP = [];
 let phone = readJ('phone.json', {});   // последното от телефона: t (сек), batt (%), acc, at (ms)
@@ -134,9 +165,9 @@ function phoneIn(list) {
   const lastX = list[list.length - 1];
   phone = { t: lastX.t, batt: lastX.batt != null ? lastX.batt : phone.batt, watch: lastX.watch != null && lastX.watch >= 0 ? lastX.watch : phone.watch, acc: lastX.acc, at: Date.now() }; writeJ('phone.json', phone);
   const coroLive = core.trip && core.trip === st.trip && core.status === 1;
-  const stx = list.find(x => x.start); if (stx && !coroLive && !(/^phone-/.test(st.trip) && Math.abs(st.s0 - stx.t) < 300 && !st.ended)) { list = list.filter(x => x.t >= stx.t); st = fresh({ trip: 'phone-' + Math.round(stx.t), s0: Math.round(stx.t) }); log('старт от приложението', new Date(st.s0 * 1000).toISOString()); }
+  const stx = list.find(x => x.start); if (stx && !coroLive && !(/^phone-/.test(st.trip) && Math.abs(st.s0 - stx.t) < 300 && !st.ended)) { list = list.filter(x => x.t >= stx.t); st = newRun({ trip: 'phone-' + Math.round(stx.t), s0: Math.round(stx.t) }); log('старт от приложението', new Date(st.s0 * 1000).toISOString()); }
   if (st.ended && list[list.length - 1].t > st.ended + 60) { st.ended = 0; dirty = true; }
-  if (!st.s0 || (!coroLive && list[0].t - (st.lt || st.s0) > 3 * 3600)) { st = fresh({ trip: 'phone-' + Math.round(list[0].t), s0: Math.round(list[0].t) }); log('ново бягане (телефон)', new Date(st.s0 * 1000).toISOString()); }
+  if (!st.s0 || (!coroLive && list[0].t - (st.lt || st.s0) > 3 * 3600)) { st = newRun({ trip: 'phone-' + Math.round(list[0].t), s0: Math.round(list[0].t) }); log('ново бягане (телефон)', new Date(st.s0 * 1000).toISOString()); }
   addPts(list.map(x => [Math.round(x.lat * 1e6) / 1e6, Math.round(x.lon * 1e6) / 1e6, Math.round(x.t)]), 'p');
   // имейл при старт: щом се е придвижил поне 300 м и стартът е до 2 ч назад
   if (st.cum > 300 && cfg.lastMailed !== st.s0 && now - st.s0 < 7200) notifyStart(st.s0);
@@ -199,7 +230,7 @@ async function poll() {
         if (cfg.lastMailed === old) { cfg.lastMailed = s0; if (cfg.cur && cfg.cur.s0 === old) cfg.cur.s0 = s0; saveCfg(); }
         log('часовникът се присъедини към бягането от телефона', new Date(s0 * 1000).toISOString());
       } else if (st.trip === t.tripId && st.s0 !== s0) { st.s0 = s0; rebuild(st.raw); }
-      else { st = fresh({ trip: t.tripId, s0, start: t.startTimestamp || 0 }); log('ново бягане', new Date(s0 * 1000).toISOString()); }
+      else { st = newRun({ trip: t.tripId, s0, start: t.startTimestamp || 0 }); log('ново бягане', new Date(s0 * 1000).toISOString()); }
     }
     // слетият файл – само новите байтове
     const mf = String(t.mergeFileUrl || '');
@@ -452,6 +483,7 @@ $('b').onclick=async()=>{const f=$('f').files[0],m=$('m');if(!f){m.textContent='
 
 // ── отговор, като този на Apps Script ──
 async function liveJson(q) {
+  if (q.get('run')) return cfg.phoneId && q.get('id') === cfg.phoneId ? runJson(q.get('run')) : { ok: false, msg: 'Това бягане се вижда само от приложението.' };
   const now = Math.round(Date.now() / 1000);
   const fromWatch = core.trip && core.trip === st.trip && !core.old;
   const res = Object.assign({ ok: true, now }, fromWatch ? core : {});
@@ -625,7 +657,7 @@ http.createServer(async (req, res) => {
       let o = {}; try { o = JSON.parse(raw); } catch (e) {}
       if (!cfg.phoneId || o.id !== cfg.phoneId) return send(403, 'application/json', '{"ok":false}');
       const coroLive = core.trip && core.trip === st.trip && core.status === 1;
-      if (o.ev === 'start' && !coroLive) { st = fresh({ trip: 'phone-' + Math.round(+o.t || Date.now() / 1000), s0: Math.round(+o.t || Date.now() / 1000) }); dirty = true; log('старт от приложението'); if (cfg.lastMailed !== st.s0) notifyStart(st.s0).catch(e => log('имейл грешка', e.message)); }
+      if (o.ev === 'start' && !coroLive) { st = newRun({ trip: 'phone-' + Math.round(+o.t || Date.now() / 1000), s0: Math.round(+o.t || Date.now() / 1000) }); dirty = true; log('старт от приложението'); if (cfg.lastMailed !== st.s0) notifyStart(st.s0).catch(e => log('имейл грешка', e.message)); }
       if (o.ev === 'stop' && (st.covP.length || /^phone-/.test(st.trip))) { st.ended = Math.round(+o.t || Date.now() / 1000); dirty = true; log('стоп от приложението'); }
       return send(200, 'application/json', '{"ok":true}');
     }
@@ -639,6 +671,10 @@ http.createServer(async (req, res) => {
       return send(200, 'application/json; charset=utf-8', JSON.stringify(res));
     }
     if (u.pathname === '/api/races') { const td = today(); return send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, plan: (sheetList.races || []).filter(r => r.date >= td).map(r => ({ name: r.name, date: r.date })), mine: Object.keys(myRaces).map(n => ({ name: n, date: myRaces[n].date || '', km: myRaces[n].km, target: myRaces[n].target })) })); }
+    if (u.pathname === '/runs' || u.pathname === '/runs/' || u.pathname === '/api/runs') {   // само с идентификатора на телефона
+      if (!cfg.phoneId || q.get('id') !== cfg.phoneId) return send(403, 'text/plain; charset=utf-8', 'Само от приложението.');
+      return u.pathname === '/api/runs' ? send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, runs: runList() })) : send(200, 'text/html; charset=utf-8', runsHtml(q.get('id')));
+    }
     if (u.pathname === '/api/today') { const r = activeRace() || datedRace(); return send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, race: r || '', link: link() })); }
     if (u.pathname === '/api/msgs') { const sn = +q.get('since') || 0; return send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, msgs: msgs.filter(x => x.t >= sn).slice(-50) })); }
     if (u.pathname === '/loc/photo' && req.method === 'POST') {   // снимка от приложението (удостоверява се с идентификатора на телефона)

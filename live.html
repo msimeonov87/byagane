@@ -48,7 +48,7 @@ const GAS='https://script.google.com/macros/s/AKfycbzn1fHSnrCF7VFbg5CyuFUQzRaVnc
 // на misho.backyard-ultra.bg данните идват от собствения сървър; ако не отговаря – от Apps Script
 async function getLive(qs){try{const r=await fetch(API+qs);if(!r.ok)throw new Error(r.status);const j=await r.json();if(!j.ok&&API!==GAS)throw new Error(j.msg);return j}catch(e){if(API===GAS)throw e;return (await fetch(GAS+qs)).json()}}
 const Q=new URLSearchParams(location.search), TEST=Q.get('test')==='1', RUN=Q.get('run')==='1'||/\/run(\.html)?$/.test(location.pathname)||(/^misho\./.test(location.hostname)&&location.pathname==='/'&&!Q.get('race')), SET=Q.get('set')==='1', DEMO=Number(Q.get('demo'))||0;
-let FAKE=0;const NOW=()=>FAKE||Date.now();
+let FAKE=0;const NOW=()=>FAKE||Date.now();const RUNID=Q.get('run')||'';
 const RACE={sheet:'Ultrabalaton',name:'Ultrabalaton 2027',start:Date.UTC(2027,3,23,5,0,0),officialKm:210,trackKm:206.6,tz:'Europe/Budapest',coros:'https://s.coros.com/TU3Lcn4f',
  cps:[['Fövenyes',11.7],['Zánka',20],['Révfülöp',29.8],['Badacsonyörs',40.1],['Badacsonytördemic',49.5],['Balatongyörök',60],['Keszthely',73.6],['Balatonberény',85.6],['Balatonmáriafürdő',94.8],['Fonyód',106.2],['Balatonlelle',120.9],['Balatonszárszó',131.1],['Zamárdi',141.8],['Siófok – запад',149.3],['Siófok – кампус',152.6],['Siófok-Sóstó',159.9],['Balatonakarattya',170.4],['Balatonfűzfő',181.9],['Balatonalmádi',191.3],['Csopak',202],['Финал',210]]};
 {const r=Q.get('race');if(r&&r!==RACE.sheet){Object.assign(RACE,{sheet:r,name:r,cps:[],officialKm:0,trackKm:0,start:0});document.title='Мишо на живо – '+r}}
@@ -180,10 +180,11 @@ function drawPhotos(P){if(!map)return;const ids=P.map(x=>x.id).join(',');if(ids=
 let MSGK=null;
 function drawMsgs(M){const el=document.getElementById('cheer');if(!el||!OWN||!M)return;
   if(!el.dataset.on){el.dataset.on=1;let nm='';try{nm=localStorage.getItem('misho_name')||''}catch(e){}
+    if(RUNID){el.innerHTML='<div class="card"><b>💬 Съобщенията по време на бягането</b><div id="ml" style="margin-top:10px"></div></div>'}else{
     el.innerHTML=`<div class="card"><b>💬 Насърчи Мишо</b><p class="mute" style="margin:2px 0 8px">Съобщенията се виждат тук от всички, а Мишо ги получава на телефона.</p><input id="cn" maxlength="40" placeholder="Твоето име" value="${esc(nm)}"><textarea id="cm" maxlength="400" placeholder="Съобщение"></textarea><div style="margin-top:6px"><button class="btn" id="cs" style="cursor:pointer;margin:0">Изпрати</button> <span id="cmm" class="mute"></span></div><div id="ml" style="margin-top:10px"></div></div>`;
     document.getElementById('cs').onclick=async()=>{const n=document.getElementById('cn').value.trim(),m=document.getElementById('cm').value.trim(),o=document.getElementById('cmm');if(!m){o.textContent='Напиши съобщение.';return}
       try{localStorage.setItem('misho_name',n)}catch(e){}o.textContent='Пращам…';
-      try{const r=await (await fetch('/api/msg',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({n,m})})).json();o.textContent=r.ok?'✓ Изпратено':(r.msg||'Грешка');if(r.ok){document.getElementById('cm').value='';load()}}catch(e){o.textContent='Няма връзка.'}}}
+      try{const r=await (await fetch('/api/msg',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({n,m})})).json();o.textContent=r.ok?'✓ Изпратено':(r.msg||'Грешка');if(r.ok){document.getElementById('cm').value='';load()}}catch(e){o.textContent='Няма връзка.'}}}}
   const k=M.map(x=>x.id).join(',');if(k===MSGK)return;MSGK=k;
   document.getElementById('ml').innerHTML=M.length?M.slice().reverse().slice(0,40).map(x=>`<div class="msg${x.me?' me':''}"><b>${esc(x.n)}</b> <span class="mute">${fmtD(x.t*1000)}</span><br>${esc(x.m).replace(/\n/g,'<br>')}</div>`).join(''):'<p class="mute" style="margin:0">Още няма съобщения – бъди първи.</p>'}
 // ── по километри: време и пейс на всеки км (от отметките на сървъра на всеки 0,25 км) ──
@@ -216,7 +217,7 @@ function drawReplayBar(){const el=document.getElementById('rp');if(!el||DEMO)ret
     el.querySelector('#rpx').onclick=()=>{rpStop();RP.on=false;if(RP.mk){RP.mk.remove();RP.mk=null}el.innerHTML='';drawReplayBar()}}
   el.querySelector('#rps').max=t1-t0}
 async function load(){
-  let j;try{j=await getLive('?live=1'+(RACE.sheet?'&race='+encodeURIComponent(RACE.sheet):'')+'&since='+SINCE)}catch(e){document.getElementById('now').innerHTML='<span class="late">Няма връзка със сървъра. Опитвам пак след малко.</span>';return}
+  let j;try{j=await getLive('?live=1'+(RACE.sheet?'&race='+encodeURIComponent(RACE.sheet):'')+'&since='+SINCE+(RUNID?'&run='+encodeURIComponent(RUNID)+'&id='+encodeURIComponent(Q.get('id')||''):''))}catch(e){document.getElementById('now').innerHTML='<span class="late">Няма връзка със сървъра. Опитвам пак след малко.</span>';return}
   if(!j.ok){document.getElementById('now').innerHTML='<span class="late">'+(j.msg||'Грешка')+'</span>';return}
   if(!DEMO)drawMsgs(j.msgs);
   if(DEMO&&j.plan){ // показно: как изглежда на км DEMO, ако е 4% по-бавно от плана
@@ -251,7 +252,8 @@ async function load(){
   if(RUN){
     const st=j.detail&&j.detail.startMs||0, sec=j.detail&&j.detail.sec||0, km=kmNow, age=(NOW()-tNow)/60000, has=km>0.01;
     if(live&&age>60)live=false; // без нови данни над час – смятаме, че е приключило
-    if(!live&&age>(SET?2880:180)){ // старо бягане – зрителите го виждат до 3 часа, личната страница (?set=1) – до 48 часа
+    if(j.archived&&!document.title.includes('·')){const t=new Intl.DateTimeFormat('bg-BG',{timeZone:RACE.tz,day:'numeric',month:'long',year:'numeric'}).format(st);document.title='Бягане · '+t;document.getElementById('title').textContent=(j.race?'🏁 '+j.race:'Бягане')+' · '+t;document.getElementById('sub').textContent='От архива – вижда го само Мишо'}
+    if(!live&&!j.archived&&age>(SET?2880:180)){ // старо бягане – зрителите го виждат до 3 часа, личната страница (?set=1) – до 48 часа
       document.getElementById('now').innerHTML='<div class="big">В момента Мишо не бяга</div><div class="mute">Щом пусне проследяването, тук ще се появи къде е.</div>';
       document.getElementById('map').style.display='none';return}
     const el=live&&st?(NOW()-st)/1000:sec, pace=has&&el?hms(el/km).replace(/^0:/,''):'—';
