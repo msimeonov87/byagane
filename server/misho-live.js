@@ -588,7 +588,7 @@ http.createServer(async (req, res) => {
       let o = {}; try { o = JSON.parse(raw); } catch (e) {}
       if (!cfg.phoneId || o.id !== cfg.phoneId) return send(403, 'application/json', '{"ok":false}');
       const coroLive = core.trip && core.trip === st.trip && core.status === 1;
-      if (o.ev === 'start' && !coroLive) { st = fresh({ trip: 'phone-' + Math.round(+o.t || Date.now() / 1000), s0: Math.round(+o.t || Date.now() / 1000) }); dirty = true; log('старт от приложението'); }
+      if (o.ev === 'start' && !coroLive) { st = fresh({ trip: 'phone-' + Math.round(+o.t || Date.now() / 1000), s0: Math.round(+o.t || Date.now() / 1000) }); dirty = true; log('старт от приложението'); if (cfg.lastMailed !== st.s0) notifyStart(st.s0).catch(e => log('имейл грешка', e.message)); }
       if (o.ev === 'stop' && (st.covP.length || /^phone-/.test(st.trip))) { st.ended = Math.round(+o.t || Date.now() / 1000); dirty = true; log('стоп от приложението'); }
       return send(200, 'application/json', '{"ok":true}');
     }
