@@ -172,6 +172,7 @@ const errText=(e,srv)=>{const c=e&&e.code;
   if(c==='server_unavailable'||c==='upstream_error')return `${srv} не отговаря в момента – опитай след малко.`;
   if(c==='tool_error')return `${srv} отказа: ${String(e.message||'').slice(0,200)}`;
   return `Грешка при ${srv} (${c||'неизвестна'}).`};
+let pullBusy=false;
 const call=async(srv,tool,input,opt)=>(await mcp.callTool(srv,tool,input,opt)).payload;
 const txt=p=>typeof p==='string'?p:(p&&p.text)||JSON.stringify(p||'');
 
@@ -1091,12 +1092,12 @@ function renderPlan(){
   const e6=new Date(weekStart);e6.setDate(e6.getDate()+6);
   view.innerHTML=`<div class="weekbar"><button id="prev" aria-label="Предишна седмица">‹</button><div class="t">${esc(dm(weekStart))} – ${esc(dm(e6))}${ph0?' · '+esc(ph0):''}</div><button id="next" aria-label="Следваща седмица">›</button></div>
   <div class="tot"><div><span>План</span><b>${pk.toFixed(1)} км</b><span>${Math.round(ph)} м D+</span></div><div><span>Реално</span><b>${rk.toFixed(1)} км</b><span>${Math.round(rh)} м D+</span></div><div><span>Изпълнение</span><b>${pct}%</b><div class="meter"><i style="width:${pct}%"></i></div></div></div>
-  <div class="acts" style="margin:0 0 4px"><button id="todayb">Днес</button><button id="reload">Обнови</button>${window.__GAS__?'<button id="pullrun">⟳ Изтегли бягането</button>':''}${days.some(x=>x.date>=today)?'<button id="syncwk">Синхронизирай седмицата с COROS</button>':''}</div>
+  <div class="acts" style="margin:0 0 4px"><button id="todayb">Днес</button><button id="reload">Обнови</button>${window.__GAS__?(pullBusy?'<button id="pullrun" disabled>Тегля от Strava…</button>':'<button id="pullrun">⟳ Изтегли бягането</button>'):''}${days.some(x=>x.date>=today)?'<button id="syncwk">Синхронизирай седмицата с COROS</button>':''}</div>
   ${reportHtml()}
   ${wkMsg?`<div class="msg">${esc(wkMsg)}</div>`:''}
   ${anErr?`<div class="msg err">${esc(anErr)}</div>`:''}
   ${stravaErr?`<div class="msg err">${esc(stravaErr)}</div>`:''}
-  ${days.some(x=>+x.date===+today)?`<h2 class="sec">Днес</h2>${window.__GAS__?'<button class="pri" data-pull="1" style="display:block;width:100%;margin:0 0 10px">⟳ Изтегли бягането от Strava</button>':''}${fbHtml()}${heroHtml()}${fitMsg?`<div class="msg good">${esc(fitMsg)}</div>`:''}${dayCard(days.find(x=>+x.date===+today))}<h2 class="sec">Седмицата</h2>${days.filter(x=>+x.date!==+today).map(dayCard).join('')}`:days.map(dayCard).join('')}`;
+  ${days.some(x=>+x.date===+today)?`<h2 class="sec">Днес</h2>${window.__GAS__?'<button class="pri" data-pull="1" style="display:block;width:100%;margin:0 0 10px"'+(pullBusy?' disabled>Тегля от Strava… (до ~30 сек)':'>⟳ Изтегли бягането от Strava')+'</button>':''}${fbHtml()}${heroHtml()}${fitMsg?`<div class="msg good">${esc(fitMsg)}</div>`:''}${dayCard(days.find(x=>+x.date===+today))}<h2 class="sec">Седмицата</h2>${days.filter(x=>+x.date!==+today).map(dayCard).join('')}`:days.map(dayCard).join('')}`;
 }
 function renderSeason(){
   if(!season){view.innerHTML='<div class="state">Зареждам „Сезон“…</div>';return}
@@ -1295,7 +1296,7 @@ view.addEventListener('click',async e=>{
     catch(err){recMsg='✗ '+(err&&err.code==='nodata'?'COROS още няма данни за съня от тази нощ – синхронизирай часовника и опитай пак.':errText(err,err&&err.server==='Google Sheets'?GS:CO))}
     render()}
   else if(b.id==='syncwk'){b.disabled=true;b.textContent='Синхронизирам…';wkMsg='';try{await syncWeek()}catch(err){wkMsg=errText(err,CO)}render()}
-  else if(b.id==='pullrun'||b.dataset.pull){b.disabled=true;b.textContent='Тегля от Strava…';
+  else if(b.id==='pullrun'||b.dataset.pull){if(pullBusy)return;pullBusy=true;b.disabled=true;b.textContent='Тегля от Strava…';
     try{const r=await call('App','syncNow',{});fbAsk=true;fbOpen=false;fbMsg='';wkMsg=(r&&r.added>0?'Изтеглени нови бягания: '+r.added+'.':'Няма нови бягания в Strava.')+(r&&r.strength>0?' Силови: '+r.strength+' (в лист „Силова“).':'')+(r&&r.races&&r.races!=='ok'?' Състезанията не се обновиха: '+r.races:'');}
     catch(e){
       // Сървърът често довършва записа, дори връзката да прекъсне – проверявам таблицата.
@@ -1304,7 +1305,7 @@ view.addEventListener('click',async e=>{
         const col=vals(await call(GS,'get_values',{spreadsheetId:SID,range:'Strava!A1:A5000'},{cache:false}));ok=col.some(r=>r[0]===dd)}catch(_){}
       if(ok){fbAsk=true;fbOpen=false;fbMsg='';wkMsg='Днешното бягане е в таблицата (връзката прекъсна, но записът мина).'}
       else wkMsg='Не успях да изтегля: '+(e&&e.message||e)+' Опитай пак след минута.';}
-    season=null;recov=null;sheetList=null;coros={};strava={};weeks=null;fcast=null;hist=null;checks=null;start(true)}
+    pullBusy=false;season=null;recov=null;sheetList=null;coros={};strava={};weeks=null;fcast=null;hist=null;checks=null;start(true)}
   else if(b.id==='reload'||b.id==='retry'){season=null;recov=null;sheetList=null;coros={};strava={};weeks=null;fcast=null;hist=null;checks=null;start(true)}
   else if(b.dataset.ed){editing=+b.dataset.ed;render();document.getElementById('d'+editing)?.scrollIntoView({block:'start'})}
   else if(b.dataset.cancel){editing=null;render()}
