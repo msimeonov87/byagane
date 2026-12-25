@@ -48,7 +48,7 @@ class MainActivity : Activity() {
     private lateinit var race: TextView
     private lateinit var modeBtn: Button
     private lateinit var raceCard: TextView
-    private lateinit var msgList: TextView
+    private lateinit var msgList: LinearLayout
     private lateinit var msgIn: EditText
     private lateinit var ttsBtn: Button
     private lateinit var diary: TextView
@@ -91,7 +91,9 @@ class MainActivity : Activity() {
         root.addView(msgIn, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         root.addView(btn("Изпрати отговора") { val t = msgIn.text.toString().trim(); if (t.isNotEmpty()) reply(t) })
         ttsBtn = btn("") { val p = Store.prefs(this); p.edit().putBoolean("tts", !p.getBoolean("tts", false)).apply(); refresh(); if (TrackService.running) toast("Важи от следващия СТАРТ") }; root.addView(ttsBtn)
-        msgList = tv("", 15f, Color.WHITE).apply { setPadding(0, dp(10), 0, 0) }; root.addView(msgList)
+        root.addView(tv("Задръж пръст върху съобщение, за да го изтриеш.", 12f, Color.parseColor("#B8B8B0")).apply { setPadding(0, dp(8), 0, 0) })
+        msgList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(6), 0, 0) }; root.addView(msgList)
+        root.addView(btn("🗑  Изтрий всички съобщения") { android.app.AlertDialog.Builder(this).setMessage("Да изтрия всички съобщения? Изчезват и от страницата.").setPositiveButton("Изтрий") { _, _ -> delMsg(null) }.setNegativeButton("Отказ", null).show() })
 
         root.addView(tv("Още", 16f, YEL, true).apply { setPadding(0, dp(26), 0, 0) })
         root.addView(btn("🏁  Пробно състезание (трак, пунктове, време)") { startActivity(Intent(this, RaceActivity::class.java)) })
@@ -168,9 +170,26 @@ class MainActivity : Activity() {
     private fun loadMsgs() {
         val r = Net.req(Store.server(this) + "/api/msgs?since=" + (System.currentTimeMillis() / 1000 - 24 * 3600)); if (r.first == 200) try { JSONObject(r.second).optJSONArray("msgs")?.let { Store.saveMsgs(this, it) } } catch (e: Exception) {}
         val a = Store.msgs(this); val fmt = java.text.SimpleDateFormat("HH:mm", Locale.getDefault())
-        val sb = StringBuilder()
-        for (i in a.length() - 1 downTo maxOf(0, a.length() - 30)) { val m = a.getJSONObject(i); sb.append((if (m.optBoolean("me")) "↩ " else "") + m.optString("n") + " · " + fmt.format(java.util.Date(m.optLong("t") * 1000)) + "\n" + m.optString("m") + "\n\n") }
-        ui.post { msgList.text = if (sb.isEmpty()) "Още няма съобщения." else sb.toString().trim() }
+        ui.post {
+            msgList.removeAllViews()
+            if (a.length() == 0) msgList.addView(TextView(this).apply { text = "Още няма съобщения."; setTextColor(Color.parseColor("#B8B8B0")); textSize = 15f })
+            for (i in a.length() - 1 downTo maxOf(0, a.length() - 40)) {
+                val m = a.getJSONObject(i); val id = m.optString("id"); val me = m.optBoolean("me")
+                msgList.addView(TextView(this).apply {
+                    text = (if (me) "↩ " else "") + m.optString("n") + " · " + fmt.format(java.util.Date(m.optLong("t") * 1000)) + "\n" + m.optString("m")
+                    textSize = 15f; setTextColor(Color.WHITE); background = round(if (me) Color.parseColor("#3A3300") else SOFT, 10); setPadding(dp(12), dp(8), dp(12), dp(8))
+                    setOnLongClickListener { android.app.AlertDialog.Builder(this@MainActivity).setMessage("Да изтрия това съобщение? Изчезва и от страницата.").setPositiveButton("Изтрий") { _, _ -> delMsg(id) }.setNegativeButton("Отказ", null).show(); true }
+                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+            }
+        }
+    }
+    private fun delMsg(id: String?) {
+        io.execute {
+            val o = JSONObject().put("id", Store.id(this)); if (id == null) o.put("delAll", true) else o.put("del", id)
+            val r = Net.req(Store.server(this) + "/loc/msg", "POST", o.toString().toByteArray())
+            ui.post { toast(if (r.first == 200) "✓ Изтрито" else "Не се изтри: " + (if (r.first < 0) "няма връзка" else r.first.toString())) }
+            loadMsgs()
+        }
     }
     private fun reply(t: String) {
         if (Store.id(this).isEmpty()) { toast("Първо въведи идентификатора"); return }

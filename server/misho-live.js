@@ -630,6 +630,7 @@ http.createServer(async (req, res) => {
       const raw = await new Promise(r => { let b = ''; req.on('data', d => { b += d; if (b.length > 3e6) req.destroy(); }); req.on('end', () => r(b)); });
       let o = {}; try { o = JSON.parse(raw); } catch (e) {}
       if (!cfg.phoneId || o.id !== cfg.phoneId) return send(403, 'application/json', '{"ok":false,"msg":"грешен идентификатор"}');
+      if (u.pathname === '/loc/msg' && (o.del || o.delAll)) { msgs = o.delAll ? msgs.filter(x => x.t < Date.now() / 1000 - 30 * 86400) : msgs.filter(x => x.id !== o.del); saveMsgs(); return send(200, 'application/json', '{"ok":true}'); }
       const res = u.pathname === '/loc/msg' ? await addMsg('', o.m, true) : saveRace(o);
       return send(200, 'application/json; charset=utf-8', JSON.stringify(res));
     }
