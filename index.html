@@ -38,7 +38,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .tot div{background:var(--card);border-radius:12px;padding:10px}.tot b{font-family:Archivo,Inter,sans-serif;font-size:22px;display:block}.tot span{font-size:13px;color:var(--mute)}
 .meter{height:8px;background:var(--line);border-radius:4px;margin-top:6px;overflow:hidden}.meter i{display:block;height:100%;background:var(--acc)}
 .day{border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0;position:relative}
-.day.today{border:2px solid var(--acc);background:var(--soft)}.day.extra{margin-top:-4px;border-style:dashed}.day.extra .chip{background:var(--soft)}
+.day.today{border:2px solid var(--acc);background:var(--soft)}.dayg{display:flex;flex-direction:column;gap:6px}.dayg .day{margin-bottom:0}.day.extra{margin-top:0;border-style:dashed}.days .dayg .day.extra{flex:0 0 auto}.day.extra .chip{background:var(--soft)}
 .day.today::before{content:"";position:absolute;left:-2px;top:14px;width:6px;height:28px;background:linear-gradient(#fff 0 33%,var(--acc) 33% 67%,#fff 67%)}
 .dh{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
 .dh .d{font-weight:600}.chip{font-size:13px;padding:2px 10px;border-radius:20px;background:var(--card);border:1px solid var(--line);white-space:nowrap}
@@ -1097,7 +1097,7 @@ function extraCard(x,sp){
   <div class="wk">${esc(t)}</div>
   ${window.__GAS__?`<div class="acts"><button data-exrm="${x.row}">✕ Премахни от деня</button></div><div class="msg" id="mx${x.row}" hidden></div>`:''}
   </article>`}
-function dayCard(x){const sp=splitExtra(x);return dayMain(x,sp)+(sp?extraCard(x,sp):'')}
+function dayCard(x){const sp=splitExtra(x);return sp?`<div class="dayg">${dayMain(x,sp)}${extraCard(x,sp)}</div>`:dayMain(x,sp)}
 function dayMain(x,sp){
   const isT=+x.date===+today, real=num(x.I);
   const ed=editing===x.row?editForm(x):'';
