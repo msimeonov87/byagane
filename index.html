@@ -182,9 +182,45 @@ async function loadPlan(refresh){
   try{sil=vals(await call(GS,'get_values',{spreadsheetId:SID,range:'Силова!A2:F400'},{cache:{staleTime:6e4,gcTime:3e5}}))}catch(_){sil=[]}
   document.getElementById('fresh').textContent='Таблицата е заредена '+new Date().toLocaleTimeString('bg-BG',{hour:'2-digit',minute:'2-digit'});
 }
+// ---------- история на прогнозите (лист „Прогнози“) ----------
+let fcHist=null;
+const fcOf2=r=>r&&r[3]==='Обикновено'&&r[10]?r[10]:(r?r[9]:'');
+function fcVal(v){v=String(v||'').trim();let m;
+  if((m=v.match(/^(\d+):(\d\d)(?::(\d\d))?$/)))return {y:+m[1]+m[2]/60+(+m[3]||0)/3600,u:'t'};
+  if((m=v.match(/^([\d,.]+)\s*обикол/)))return {y:num(m[1]),u:'l'};
+  if((m=v.match(/^([\d,.]+)\s*км/)))return {y:num(m[1]),u:'k'};return null}
+const fcFmt=u=>u==='t'?(v=>{const mm=Math.round(v*60);return Math.floor(mm/60)+':'+String(mm%60).padStart(2,'0')}):u==='l'?(v=>(Math.round(v*10)/10)+' обик.'):(v=>(Math.round(v*10)/10)+' км');
+async function loadFc(){
+  const rows=vals(await call(GS,'get_values',{spreadsheetId:SID,range:'Прогнози!A1:J500'},{cache:false}));
+  const head=rows[0]||['Дата'];fcHist={head,rows:rows.slice(1).filter(r=>pd(r[0]))};
+  // записва днешните прогнози (един ред на ден; само ако има промяна)
+  if(!season)return;const races=season.slice(1,7).filter(r=>r[1]&&fcVal(fcOf2(r)));if(!races.length)return;
+  let H=head.slice(),nh=false;for(const r of races)if(!H.includes(r[1])){H.push(r[1]);nh=true}
+  const row=H.map((h,i)=>i===0?dmy(today):(races.find(r=>r[1]===h)?fcOf2(races.find(r=>r[1]===h)):''));
+  const last=fcHist.rows[fcHist.rows.length-1],isToday=last&&last[0]===dmy(today);
+  const prev=isToday?fcHist.rows[fcHist.rows.length-2]:last;
+  const same=prev&&row.slice(1).every((v,i)=>!v||String(prev[i+1]||'')===v);
+  if(same&&!isToday&&!nh)return;
+  if(isToday&&last.slice(1).join('|')===row.slice(1).join('|')&&!nh)return;
+  const rn=isToday?fcHist.rows.length+1:fcHist.rows.length+2;
+  try{
+    if(nh)await call(GS,'update_values',{spreadsheetId:SID,range:'Прогнози!A1:'+colL(H.length-1)+'1',values:[H]},{cache:false});
+    await call(GS,'update_values',{spreadsheetId:SID,range:'Прогнози!A'+rn+':'+colL(H.length-1)+rn,values:[row]},{cache:false});
+    fcHist.head=H;if(isToday)fcHist.rows[fcHist.rows.length-1]=row;else fcHist.rows.push(row);
+  }catch(e){}
+}
+function fcChart(name,i){
+  if(!fcHist)return '';const c=fcHist.head.indexOf(name);if(c<1)return '';
+  const pts=fcHist.rows.map(r=>({d:pd(r[0]),v:fcVal(r[c])})).filter(p=>p.d&&p.v);
+  if(pts.length<2)return `<div class="note" style="grid-column:1/-1;margin:2px 0 0">Графиката за промяната на прогнозата се появява след втората промяна.</div>`;
+  const u=pts[pts.length-1].v.u,f=fcFmt(u),a=pts[0],b=pts[pts.length-1],d=b.v.y-a.v.y;
+  const good=u==='t'?d<0:d>0,dt=u==='t'?(()=>{const mm=Math.round(Math.abs(d)*60);return (mm>=60?Math.floor(mm/60)+' ч ':'')+(mm%60)+' мин'})():(Math.round(Math.abs(d)*10)/10)+(u==='l'?' обик.':' км');
+  charts['fc'+i]={kind:'line',series:[{pts:pts.map(p=>({x:+p.d,y:p.v.y})),color:good||!d?'var(--ok)':'var(--red)'}],fmtY:f};
+  return `<div style="grid-column:1/-1;margin-top:6px"><div class="note" style="margin:0 0 2px">Прогноза: ${esc(f(a.v.y))} (${esc(dm(a.d))}) → <b>${esc(f(b.v.y))}</b> (${esc(dm(b.d))})${d?` · <span style="color:${good?'var(--ok)':'var(--red)'}">${good?'▲ по-добре':'▼ по-зле'} с ${esc(dt)}</span>`:' · без промяна'}</div>${fig('fc'+i,110)}</div>`;
+}
 async function loadSeason(){
   const p=await call(GS,'get_values',{spreadsheetId:SID,range:'Сезон!A3:O50'},{cache:{staleTime:6e4,gcTime:3e5}});
-  season=vals(p);renderRaces();
+  season=vals(p);renderRaces();loadFc().then(()=>{if(cur==='season')render()}).catch(()=>{});
 }
 async function loadCoros(ws){
   corosErr='';
@@ -1155,7 +1191,7 @@ function renderSeason(){
   <div class="row2"><label>Taper (дни)<input name="tp" inputmode="numeric" value="14"></label><label>Бележка<input name="o"></label></div>
   <div class="acts"><button class="pri" type="submit">Добави</button><button type="button" data-raceclose="1">Откажи</button></div>
   <div class="msg" id="racem" hidden></div></form>`:(free<0?'<p class="note">Всичките 6 места в „Сезон“ са заети – освободи ред в Таблица → Сезон.</p>':'<div class="acts"><button class="pri" data-raceadd="1">+ Добави състезание</button></div>');
-  view.innerHTML=`${seasonTop()}${fitHtml()}<h2>Състезания</h2>${addF}<div class="list">${races.map(r=>`<div class="it"><b>${esc(r[0])}</b><div><b>${esc(r[1])}</b> · ${esc(r[2])} · ${esc(r[4])} км${r[5]?' · '+esc(r[5])+' м D+':''}</div><small>Цел: ${esc(r[7]||'—')} · Прогноза: ${esc(r[9]||'—')} · Темпо: ${esc(r[11]||'—')} · Гелове: ${esc(r[12]||'—')}</small></div>`).join('')}</div>
+  view.innerHTML=`${seasonTop()}${fitHtml()}<h2>Състезания</h2>${addF}<div class="list">${races.map((r,ri)=>`<div class="it"><b>${esc(r[0])}</b><div><b>${esc(r[1])}</b> · ${esc(r[2])} · ${esc(r[4])} км${r[5]?' · '+esc(r[5])+' м D+':''}</div><small>Цел: ${esc(r[7]||'—')} · Прогноза: ${esc(r[9]||'—')} · Темпо: ${esc(r[11]||'—')} · Гелове: ${esc(r[12]||'—')}</small>${fcChart(r[1],ri)}</div>`).join('')}</div>
   ${ltHtml()}<h2>Темпа и зони</h2><div class="list">${paces.map(r=>`<div class="it"><b>${esc(r[0])}</b><div class="pace">${esc(r[2])}</div>${r[4]?`<small>${esc(r[4])}</small>`:''}</div>`).join('')}</div>
   <h2>Силова тренировка</h2><div class="list">${str.map(r=>`<div class="it"><b>${esc(r[0])}</b><div>${esc(r.slice(1).filter(Boolean).join(' · '))}</div></div>`).join('')}</div>`;
 }
