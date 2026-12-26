@@ -48,7 +48,7 @@ function runList() {
 }
 function runJson(id) {
   try { const a = JSON.parse(fs.readFileSync(path.join(RUNS, String(id).replace(/\D/g, '') + '.json')));
-    return { ok: true, archived: true, now: Math.round(Date.now() / 1000), status: 0, updated: a.end, detail: { km: a.km, sec: a.sec, startMs: a.s0 * 1000, status: 4 }, gpsKm: a.gpsKm, step: a.step, marks: a.marks, track: a.track, last: a.track.length ? { lat: a.track[a.track.length - 1][0], lng: a.track[a.track.length - 1][1], t: a.track[a.track.length - 1][2] } : null, photos: a.photos || [], msgs: a.msgs || [], race: a.race || '', rev: 0 };
+    return { ok: true, archived: true, now: Math.round(Date.now() / 1000), status: 0, updated: a.end, detail: { km: a.km, sec: a.sec, startMs: a.s0 * 1000, status: 4 }, gpsKm: a.gpsKm, step: a.step, marks: a.marks, track: a.track, last: a.track.length ? { lat: a.track[a.track.length - 1][0], lng: a.track[a.track.length - 1][1], t: a.track[a.track.length - 1][2] } : null, photos: a.photos || [], msgs: [], race: a.race || '', rev: 0 };
   } catch (e) { return { ok: false, msg: 'Няма такова бягане.' }; }
 }
 function runsHtml(key) {
@@ -499,7 +499,7 @@ async function liveJson(q) {
   const lp = st.raw[st.raw.length - 1]; if (lp) res.last = { lat: lp[0], lng: lp[1], t: lp[2] };
   const since = +q.get('since') || 0; res.track = st.simp.filter(p => p[2] > since);
   delete res.trip; delete res.old;
-  const ms = msgSince(); res.msgs = msgs.filter(x => x.t >= ms).slice(-80);
+  res.msgs = [];
   const ps = Math.min(st.s0 || Infinity, Date.now() / 1000) - 12 * 3600; res.photos = photos.filter(x => x.t >= ps);
   const race = q.get('race');
   if (race) {
@@ -533,7 +533,6 @@ function adminHtml(msg, planHtml) {
 <small>Обикновено го остави празно: в деня на състезание (от „Сезон“, „Тест на живо“ с дата или зададено долу) страницата и имейлът водят към него сами. Днес: <b>${e(datedRace() || 'обикновена тренировка')}</b>. Връзката в имейла сега: ${e(link())}</small><br>
 <label>Тревога, ако стои на едно място (мин)</label><input name=alarmMin type=number min=5 max=180 value="${e(cfg.alarmMin || 25)}">
 <small>Само по време на състезание: ако не се е придвижил над 60 м толкова минути, отива имейл до адресите горе. Също и ако батерията на телефона или на часовника падне до 15%.</small>
-<label>Съобщенията от следящите – към имейл</label><input name=msgTo value="${e(cfg.msgTo || '')}" placeholder="твоят имейл (празно = не се пращат)">
 <button name=a value=save>Запази</button> <button name=a value=test>Запази и прати пробен имейл</button>
 <h2 style="margin-top:32px">📱 Приложение „Мишо на живо“ (Android)</h2>
 <p><a href="https://github.com/msimeonov87/byagane/releases/download/android/misho-live.apk" style="font-size:18px">1. Свали приложението (APK) →</a><br><small>Отвори файла на телефона и разреши „инсталиране от неизвестни източници“, ако попита.</small></p>
@@ -546,9 +545,6 @@ function adminHtml(msg, planHtml) {
 <h2 style="margin-top:32px">📷 Снимки</h2>
 <p><a href="/admin/up" style="font-size:18px">Качи снимка от телефона →</a> <small>(сложи си тази страница на началния екран)</small></p>
 ${photos.length ? '<div style="display:flex;flex-wrap:wrap;gap:6px">' + photos.slice(-12).reverse().map(x => `<div style="width:96px"><img src="/photo/${x.id}.jpg" style="width:96px;height:72px;object-fit:cover;border-radius:6px"><br><small>${new Date(x.t * 1000).toLocaleString('bg-BG', { timeZone: 'Europe/Sofia', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}</small> <a href="#" data-pdel="${x.id}" style="color:#b00">✕</a></div>`).join('') + '</div>' : '<p><small>Още няма.</small></p>'}
-<h2 style="margin-top:32px">💬 Съобщения от следящите</h2>
-<textarea id=rep rows=2 placeholder="Отговор от теб (вижда се на страницата като „Мишо“)"></textarea><button type=button id=reps>Прати</button> <span id=repm></span>
-${msgs.length ? '<ul style="padding-left:18px">' + msgs.slice(-30).reverse().map(x => `<li><b>${e(x.n)}</b> <small>${new Date(x.t * 1000).toLocaleString('bg-BG', { timeZone: 'Europe/Sofia', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}</small>: ${e(x.m)} <a href="#" data-mdel="${x.id}" style="color:#b00">изтрий</a></li>`).join('') + '</ul>' : '<p><small>Още няма.</small></p>'}
 <script>document.addEventListener('click',async ev=>{const t=ev.target,d=t.dataset||{};if(d.mdel||d.pdel){ev.preventDefault();if(!confirm('Да изтрия?'))return;await fetch(d.mdel?'/admin/msg':'/admin/photo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({del:d.mdel||d.pdel})});location.reload()}
 if(t.id==='reps'){const v=document.getElementById('rep').value.trim();if(!v)return;const r=await (await fetch('/admin/msg',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({m:v})})).json();document.getElementById('repm').textContent=r.ok?'✓':'Грешка';if(r.ok)setTimeout(()=>location.reload(),400)}})</script>
 <h2 style="margin-top:32px">Предстоящи състезания от плана</h2>
@@ -677,14 +673,16 @@ http.createServer(async (req, res) => {
       return u.pathname === '/api/runs' ? send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, runs: runList() })) : send(200, 'text/html; charset=utf-8', runsHtml(q.get('id')));
     }
     if (u.pathname === '/api/today') { const r = activeRace() || datedRace(); return send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, race: r || '', link: link() })); }
-    if (u.pathname === '/api/msgs') { const sn = +q.get('since') || 0; return send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, msgs: msgs.filter(x => x.t >= sn).slice(-50) })); }
+    if (u.pathname === '/api/msgs') return send(200, 'application/json', '{"ok":true,"msgs":[]}');
+    if (false) { const sn = +q.get('since') || 0; return send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, msgs: msgs.filter(x => x.t >= sn).slice(-50) })); }
     if (u.pathname === '/loc/photo' && req.method === 'POST') {   // снимка от приложението (удостоверява се с идентификатора на телефона)
       const raw = await new Promise(r => { let b = ''; req.on('data', d => { b += d; if (b.length > 8e6) req.destroy(); }); req.on('end', () => r(b)); });
       let o; try { o = JSON.parse(raw); } catch (e) { return send(400, 'application/json', '{"ok":false,"msg":"bad json"}'); }
       if (!cfg.phoneId || o.id !== cfg.phoneId) return send(403, 'application/json', '{"ok":false,"msg":"грешен идентификатор"}');
       return send(200, 'application/json; charset=utf-8', JSON.stringify(savePhoto(o)));
     }
-    if (u.pathname === '/api/msg' && req.method === 'POST') {
+    if (u.pathname === '/api/msg' && req.method === 'POST') return send(410, 'application/json; charset=utf-8', '{"ok":false,"msg":"Съобщенията са изключени."}');
+    if (false) {
       const raw = await new Promise(r => { let b = ''; req.on('data', d => { b += d; if (b.length > 1e4) req.destroy(); }); req.on('end', () => r(b)); });
       let o = {}; try { o = JSON.parse(raw); } catch (e) {}
       const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();

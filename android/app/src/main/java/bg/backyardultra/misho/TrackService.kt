@@ -85,8 +85,7 @@ class TrackService : Service() {
             wl = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "misho:track").apply { setReferenceCounted(false); acquire(36 * 3600 * 1000L) }
             startGps()
             if (p.getBoolean("first", false)) { val t0 = startMs / 1000; io.execute { Net.req(Store.server(this) + "/loc/event", "POST", JSONObject().put("id", Store.id(this)).put("ev", "start").put("t", t0).toString().toByteArray()) } }
-            if (p.getBoolean("tts", false)) tts = TextToSpeech(this) { s -> ttsOk = s == TextToSpeech.SUCCESS; if (ttsOk) tts?.language = Locale("bg", "BG") }
-            h.postDelayed(tick, 5000); h.postDelayed(msgTick, 15000)
+            h.postDelayed(tick, 5000)
         }
         return START_STICKY
     }
@@ -174,35 +173,6 @@ class TrackService : Service() {
         }
     }
 
-    private val msgTick = object : Runnable {
-        override fun run() {
-            io.execute { pollMsgs() }
-            h.postDelayed(this, 60000)
-        }
-    }
-
-    private fun pollMsgs() {
-        val p = Store.prefs(this); val since = p.getLong("msgSince", System.currentTimeMillis() / 1000)
-        val r = Net.req(Store.server(this) + "/api/msgs?since=" + (System.currentTimeMillis() / 1000 - 24 * 3600))
-        if (r.first != 200) return
-        try {
-            val a = JSONObject(r.second).optJSONArray("msgs") ?: return
-            Store.saveMsgs(this, a)
-            var mx = since
-            val nm = getSystemService(NotificationManager::class.java)
-            for (i in 0 until a.length()) {
-                val m = a.getJSONObject(i); val t = m.optLong("t"); if (t < since) continue; if (t > mx) mx = t
-                if (m.optBoolean("me")) continue
-                val open = PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-                val n = Notification.Builder(this, CH_MSG).setSmallIcon(android.R.drawable.sym_action_chat)
-                    .setContentTitle("💬 " + m.optString("n")).setContentText(m.optString("m"))
-                    .setStyle(Notification.BigTextStyle().bigText(m.optString("m"))).setContentIntent(open).setAutoCancel(true).build()
-                nm.notify(1000 + (t % 100000).toInt(), n)
-                if (ttsOk && p.getBoolean("tts", false)) tts?.speak(m.optString("n") + " пише: " + m.optString("m"), TextToSpeech.QUEUE_ADD, null, "m$t")
-            }
-            p.edit().putLong("msgSince", mx + 1).apply()
-        } catch (e: Exception) {}
-    }
 
     /** разход от старта: % на час (без времето на зарядно не се отчита отделно) */
     private fun battRate(): String {

@@ -36,7 +36,6 @@ tr.done td{color:var(--mute)}tr.next td{background:#fff4e5;font-weight:600}
 <a class="btn" id="coros" target="_blank" rel="noopener">Картата на COROS ↗</a>
 <div id="setbox"></div>
 <div id="splits"></div>
-<div id="cheer"></div>
 <h2 id="cph">Пунктове</h2>
 <p class="mute" id="note"></p>
 <table id="tbl"></table>
@@ -177,16 +176,6 @@ let phLayer=null,phIds='';
 function drawPhotos(P){if(!map)return;const ids=P.map(x=>x.id).join(',');if(ids===phIds)return;phIds=ids;if(phLayer)phLayer.remove();
   phLayer=L.layerGroup(P.map(x=>L.marker([x.lat,x.lng],{icon:L.divIcon({className:'ph',html:'📷',iconSize:[22,22],iconAnchor:[11,11]})}).bindPopup(`<div class="phpop"><a href="/photo/${x.id}.jpg" target="_blank"><img src="/photo/${x.id}.jpg" alt=""></a>${x.c?'<div style="margin-top:4px">'+esc(x.c)+'</div>':''}<div class="mute" style="font-size:12px">${fmtD(x.t*1000)}${x.k!=null?' · км '+km1(x.k):''}</div></div>`,{maxWidth:260}))).addTo(map)}
 // ── съобщения от следящите ──
-let MSGK=null;
-function drawMsgs(M){const el=document.getElementById('cheer');if(!el||!OWN||!M)return;
-  if(!el.dataset.on){el.dataset.on=1;let nm='';try{nm=localStorage.getItem('misho_name')||''}catch(e){}
-    if(RUNID){el.innerHTML='<div class="card"><b>💬 Съобщенията по време на бягането</b><div id="ml" style="margin-top:10px"></div></div>'}else{
-    el.innerHTML=`<div class="card"><b>💬 Насърчи Мишо</b><p class="mute" style="margin:2px 0 8px">Съобщенията се виждат тук от всички, а Мишо ги получава на телефона.</p><input id="cn" maxlength="40" placeholder="Твоето име" value="${esc(nm)}"><textarea id="cm" maxlength="400" placeholder="Съобщение"></textarea><div style="margin-top:6px"><button class="btn" id="cs" style="cursor:pointer;margin:0">Изпрати</button> <span id="cmm" class="mute"></span></div><div id="ml" style="margin-top:10px"></div></div>`;
-    document.getElementById('cs').onclick=async()=>{const n=document.getElementById('cn').value.trim(),m=document.getElementById('cm').value.trim(),o=document.getElementById('cmm');if(!m){o.textContent='Напиши съобщение.';return}
-      try{localStorage.setItem('misho_name',n)}catch(e){}o.textContent='Пращам…';
-      try{const r=await (await fetch('/api/msg',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({n,m})})).json();o.textContent=r.ok?'✓ Изпратено':(r.msg||'Грешка');if(r.ok){document.getElementById('cm').value='';load()}}catch(e){o.textContent='Няма връзка.'}}}}
-  const k=M.map(x=>x.id).join(',');if(k===MSGK)return;MSGK=k;
-  document.getElementById('ml').innerHTML=M.length?M.slice().reverse().slice(0,40).map(x=>`<div class="msg${x.me?' me':''}"><b>${esc(x.n)}</b> <span class="mute">${fmtD(x.t*1000)}</span><br>${esc(x.m).replace(/\n/g,'<br>')}</div>`).join(''):'<p class="mute" style="margin:0">Още няма съобщения – бъди първи.</p>'}
 // ── по километри: време и пейс на всеки км (от отметките на сървъра на всеки 0,25 км) ──
 let SPK='';
 function drawSplits(j){const el=document.getElementById('splits');if(!el||DEMO)return;const st=j.step||0.25,M=j.marks||[],per=Math.round(1/st);
@@ -219,7 +208,6 @@ function drawReplayBar(){const el=document.getElementById('rp');if(!el||DEMO)ret
 async function load(){
   let j;try{j=await getLive('?live=1'+(RACE.sheet?'&race='+encodeURIComponent(RACE.sheet):'')+'&since='+SINCE+(RUNID?'&run='+encodeURIComponent(RUNID)+'&id='+encodeURIComponent(Q.get('id')||''):''))}catch(e){document.getElementById('now').innerHTML='<span class="late">Няма връзка със сървъра. Опитвам пак след малко.</span>';return}
   if(!j.ok){document.getElementById('now').innerHTML='<span class="late">'+(j.msg||'Грешка')+'</span>';return}
-  if(!DEMO)drawMsgs(j.msgs);
   if(DEMO&&j.plan){ // показно: как изглежда на км DEMO, ако е 4% по-бавно от плана
     if(j.route&&j.route.enc&&!ROUTE){const pts=polyDec(j.route.enc),cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+hav(pts[i-1],pts[i]));ROUTE={pts,cum,len:cum[cum.length-1]/1000}}
     const sl=1.04,st=0.25,mk=[];for(let k=st;k<=DEMO+1e-9;k+=st)mk.push(Math.round(RACE.start/1000+planSec(j.plan,k)*sl));
