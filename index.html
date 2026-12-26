@@ -193,14 +193,13 @@ const fcFmt=u=>u==='t'?(v=>{const mm=Math.round(v*60);return Math.floor(mm/60)+'
 async function loadFc(){
   const rows=vals(await call(GS,'get_values',{spreadsheetId:SID,range:'Прогнози!A1:J500'},{cache:false}));
   const head=rows[0]||['Дата'];fcHist={head,rows:rows.slice(1).filter(r=>pd(r[0]))};
-  // записва днешните прогнози (един ред на ден; само ако има промяна)
+  // записва днешните прогнози – по един ред за всеки ден
   if(!season)return;const races=season.slice(1,7).filter(r=>r[1]&&fcVal(fcOf2(r)));if(!races.length)return;
   let H=head.slice(),nh=false;for(const r of races)if(!H.includes(r[1])){H.push(r[1]);nh=true}
   const row=H.map((h,i)=>i===0?dmy(today):(races.find(r=>r[1]===h)?fcOf2(races.find(r=>r[1]===h)):''));
   const last=fcHist.rows[fcHist.rows.length-1],isToday=last&&last[0]===dmy(today);
   const prev=isToday?fcHist.rows[fcHist.rows.length-2]:last;
   const same=prev&&row.slice(1).every((v,i)=>!v||String(prev[i+1]||'')===v);
-  if(same&&!isToday&&!nh)return;
   if(isToday&&last.slice(1).join('|')===row.slice(1).join('|')&&!nh)return;
   const rn=isToday?fcHist.rows.length+1:fcHist.rows.length+2;
   try{
