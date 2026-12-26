@@ -163,7 +163,10 @@ function phoneIn(list) {
     .sort((a, b) => a.t - b.t);
   if (!list.length) return 0;
   const lastX = list[list.length - 1];
-  phone = { t: lastX.t, batt: lastX.batt != null ? lastX.batt : phone.batt, watch: lastX.watch != null && lastX.watch >= 0 ? lastX.watch : phone.watch, acc: lastX.acc, at: Date.now() }; writeJ('phone.json', phone);
+  const ph0 = phone.h || [];
+  phone = { t: lastX.t, batt: lastX.batt != null ? lastX.batt : phone.batt, watch: lastX.watch != null && lastX.watch >= 0 ? lastX.watch : phone.watch, acc: lastX.acc, at: Date.now(), h: ph0 };
+  { const L = ph0[ph0.length - 1]; if (phone.batt != null && (!L || L[1] !== phone.batt || L[2] !== (phone.watch ?? null))) { ph0.push([lastX.t, phone.batt, phone.watch ?? null]); while (ph0.length && ph0[0][0] < lastX.t - 12 * 3600) ph0.shift(); } }
+  writeJ('phone.json', phone);
   const coroLive = core.trip && core.trip === st.trip && core.status === 1;
   const stx = list.find(x => x.start); if (stx && !coroLive && !(/^phone-/.test(st.trip) && Math.abs(st.s0 - stx.t) < 300 && !st.ended)) { list = list.filter(x => x.t >= stx.t); st = newRun({ trip: 'phone-' + Math.round(stx.t), s0: Math.round(stx.t) }); log('старт от приложението', new Date(st.s0 * 1000).toISOString()); }
   if (st.ended && list[list.length - 1].t > st.ended + 60) { st.ended = 0; dirty = true; }
@@ -483,6 +486,13 @@ $('b').onclick=async()=>{const f=$('f').files[0],m=$('m');if(!f){m.textContent='
 }
 
 // ── отговор, като този на Apps Script ──
+// разход на батерията (%/ч) за последния отрязък без зареждане (поне 30 мин и 2%)
+function battRate(h, k) {
+  const P = (h || []).filter(x => x[k] != null && x[k] >= 0); if (P.length < 2) return undefined;
+  let i = P.length - 1; while (i > 0 && P[i - 1][k] >= P[i][k] && P[P.length - 1][0] - P[i - 1][0] <= 4 * 3600) i--;
+  const a = P[i], b = P[P.length - 1], dt = b[0] - a[0], d = a[k] - b[k];
+  return dt >= 1800 && d >= 2 ? Math.round(d / dt * 36000) / 10 : undefined;
+}
 async function liveJson(q) {
   if (q.get('run')) return cfg.phoneId && q.get('id') === cfg.phoneId ? runJson(q.get('run')) : { ok: false, msg: 'Това бягане се вижда само от приложението.' };
   const now = Math.round(Date.now() / 1000);
@@ -494,7 +504,7 @@ async function liveJson(q) {
       res.detail = { km: st.cum / 1000, sec: Math.max(0, (st.ended || st.lt) - st.s0), startMs: st.s0 * 1000, status: st.ended ? 4 : null };
     } else res.status = 0;
   } else if (st.covP.length) res.src = 'mix';
-  if (phone.t && now - phone.t < 6 * 3600) res.phone = { batt: phone.batt, watch: phone.watch != null ? phone.watch : undefined, t: phone.t };
+  if (phone.t && now - phone.t < 6 * 3600) res.phone = { batt: phone.batt, watch: phone.watch != null ? phone.watch : undefined, t: phone.t, rate: battRate(phone.h, 1), wrate: battRate(phone.h, 2) };
   res.gpsKm = st.cum / 1000; res.step = STEP; res.rev = st.rev; res.marks = st.marks.map(x => x + st.t0);
   const lp = st.raw[st.raw.length - 1]; if (lp) res.last = { lat: lp[0], lng: lp[1], t: lp[2] };
   const since = +q.get('since') || 0; res.track = st.simp.filter(p => p[2] > since);
