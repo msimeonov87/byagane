@@ -1109,7 +1109,7 @@ function corosLine(x){
 function splitExtra(x){
   const E=String(x.E||''),D=String(x.D||'');let m;
   if((m=E.match(/^(Почивка от бягане) · (силова[\s\S]*)$/)))return {main:m[1],extra:m[2],kind:'Силова',D:D.replace(/ \+ силова$/i,'')||'Почивка'};
-  if((m=E.match(/^([\s\S]*?) · след бягането: (силова[\s\S]*)$/)))return {main:m[1],extra:m[2],kind:'Силова · след бягането',D:D.replace(/ \+ силова$/i,'')};
+  if((m=E.match(/^([\s\S]*?) · след бягането: ((?:лека )?силова[\s\S]*)$/)))return {main:m[1],extra:m[2],kind:(/^лека/.test(m[2])?'Лека силова':'Силова')+' · след бягането',D:D.replace(/ \+ (лека )?силова$/i,'')};
   if((m=E.match(/^([\s\S]*?)\nВечерта – ([\s\S]*)$/)))return {main:m[1],extra:m[2],kind:/вело/i.test(m[2])?'Вело · вечерта':'Вечерта',D:D.replace(/ \+ вело$/i,'')};
   return null}
 const exKey=x=>'byagane_ex_'+ymd(x.date);
