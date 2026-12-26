@@ -950,6 +950,19 @@ function fitPanel(s){
   <div class="fpn"><b>${esc(fmt(cur))}</b><span>${chg}</span></div><p class="hs">${fmRange==='season'?'от началото на сезона (23.11)':'за последните '+(fmRange==='1m'?'30':fmRange==='3m'?'90':'150')+' дни'} · докосни графиката за стойност</p>
   ${fig('fm',300)}</section>`;
 }
+function formLegend(t){
+  const bands=[[-1e9,-30,'под −30%','високо натоварване – риск','Умората е много над фитнеса. Седмица-две така е нормално в тежък блок, повече – риск от претоварване и контузия.'],
+    [-30,-10,'−30% до −10%','тренираш оптимално','Натоварваш се повече от обичайното – така фитнесът расте. Тук трябва да си през повечето от подготовката.'],
+    [-10,5,'−10% до +5%','неутрално','Натоварването е като обичайното – поддържаш, но фитнесът почти не расте.'],
+    [5,25,'+5% до +25%','свеж – готов за старт','Умората е спаднала под фитнеса. Тук искаш да си в деня на състезанието (след taper).'],
+    [25,1e9,'над +25%','прекалено отпочинал','Почиваш твърде дълго – фитнесът започва да спада.']];
+  const v=t.pct;
+  return `<details class="note" style="margin:10px 0"><summary style="cursor:pointer;font-weight:600;color:var(--ink)">Какво значат числата?</summary>
+  <p style="margin:8px 0 4px"><b>Фитнес (${Math.round(t.ctl)})</b> – средното ти дневно натоварване за последните ~6 седмици. Расте бавно, когато тренираш редовно. По-високо = по-трениран.</p>
+  <p style="margin:4px 0"><b>Умора (${Math.round(t.atl)})</b> – средното ти дневно натоварване за последната седмица. Скача след тежки дни и пада бързо при почивка.</p>
+  <p style="margin:4px 0"><b>Форма (${pc(v)})</b> = (фитнес − умора) ÷ фитнес. Днес: (${Math.round(t.ctl)} − ${Math.round(t.atl)}) ÷ ${Math.round(t.ctl)} = ${pc(v)}. Минус значи, че последната седмица си се натоварил повече от обичайното за теб; плюс – че си по-отпочинал от обичайното.</p>
+  <div style="margin-top:8px">${bands.map(([lo,hi,r,n,d])=>{const on=v>=lo&&v<hi;return `<div style="padding:6px 8px;border-radius:8px;margin:3px 0;${on?'background:var(--soft);border:1px solid var(--acc)':''}"><b>${r} · ${n}</b>${on?' ← ти днес':''}<br><span>${d}</span></div>`}).join('')}</div>
+  </details>`}
 function formHtml(){
   if(histErr)return `<div class="msg err">${esc(histErr)}</div>`;
   const s0=pmc();if(!s0)return '<div class="state">Смятам натоварването от Strava…</div>';const s=s0.filter(p=>!p.fut);
@@ -961,7 +974,7 @@ function formHtml(){
   const [lb,lc]=formLabel(t.pct);
   return `${fitPanel(s)}<h2>Днес</h2>
   <div class="tot"><div><span>Фитнес</span><b>${Math.round(t.ctl)}</b><span>натоварване 6 седм.</span></div><div><span>Умора</span><b>${Math.round(t.atl)}</b><span>последната седмица</span></div><div><span>Форма</span><b style="color:${lc}">${pc(t.pct)}</b><span>${esc(lb)}</span></div></div>
-
+  ${formLegend(t)}
   <p class="note">${window.__GAS__?'Натоварването е сметнато от времето и средния пулс на всяко бягане (спрямо LTHR 171) от листа „Strava“; обновява се с всяко ново бягане.':'Натоварването е от Relative Effort на бяганията ти в Strava; обновява се всеки ден с новото бягане.'} Гледай посоката, не точното число.</p>`;
 }
 // ---------- season calendar ----------
