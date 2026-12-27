@@ -34,7 +34,7 @@ function archiveCur() {
   try {
     if (!st || !st.s0 || !st.raw || st.raw.length < 5 || st.cum < 200) return;
     const end = st.ended || st.lt, fromWatch = core.trip && core.trip === st.trip && core.detail && core.detail.km != null;
-    const a = { id: String(st.s0), s0: st.s0, end, km: fromWatch ? +core.detail.km : st.cum / 1000, gpsKm: st.cum / 1000, sec: Math.max(0, end - st.s0), step: STEP, marks: st.marks, track: st.simp.map(p => [p[0], p[1], p[2]]),
+    const a = { id: String(st.s0), s0: st.s0, end, km: fromWatch ? +core.detail.km : st.cum / 1000, gpsKm: st.cum / 1000, sec: Math.max(0, end - st.s0), step: STEP, marks: st.marks.map(x => x + st.t0), t0: st.t0, track: st.simp.map(p => [p[0], p[1], p[2]]),
       race: (cfg.cur && cfg.cur.s0 === st.s0 && cfg.cur.race) || '', photos: photos.filter(x => x.t >= st.s0 - 3600 && x.t <= end + 3600),
       msgs: msgs.filter(x => x.t >= st.s0 - 6 * 3600 && x.t <= end + 3600) };
     fs.writeFileSync(path.join(RUNS, a.id + '.json'), JSON.stringify(a));
@@ -48,7 +48,7 @@ function runList() {
 }
 function runJson(id) {
   try { const a = JSON.parse(fs.readFileSync(path.join(RUNS, String(id).replace(/\D/g, '') + '.json')));
-    return { ok: true, archived: true, now: Math.round(Date.now() / 1000), status: 0, updated: a.end, detail: { km: a.km, sec: a.sec, startMs: a.s0 * 1000, status: 4 }, gpsKm: a.gpsKm, step: a.step, marks: a.marks, track: a.track, last: a.track.length ? { lat: a.track[a.track.length - 1][0], lng: a.track[a.track.length - 1][1], t: a.track[a.track.length - 1][2] } : null, photos: a.photos || [], msgs: [], race: a.race || '', rev: 0 };
+    return { ok: true, archived: true, now: Math.round(Date.now() / 1000), status: 0, updated: a.end, detail: { km: a.km, sec: a.sec, startMs: a.s0 * 1000, status: 4 }, gpsKm: a.gpsKm, step: a.step, marks: (a.marks || []).map(x => x < 1e9 ? x + (a.t0 || (a.track[0] && a.track[0][2]) || a.s0) : x), track: a.track, last: a.track.length ? { lat: a.track[a.track.length - 1][0], lng: a.track[a.track.length - 1][1], t: a.track[a.track.length - 1][2] } : null, photos: a.photos || [], msgs: [], race: a.race || '', rev: 0 };
   } catch (e) { return { ok: false, msg: 'Няма такова бягане.' }; }
 }
 function runsHtml(key) {
@@ -57,7 +57,7 @@ function runsHtml(key) {
   return `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=robots content=noindex><title>Моите бягания</title>
 <style>body{font:16px system-ui;max-width:640px;margin:16px auto;padding:0 14px;color:#1d1d1b}a.r{display:block;background:#f6f5f1;border-radius:14px;padding:12px 14px;margin:10px 0;text-decoration:none;color:inherit}.m{color:#6b6b66;font-size:14px}b{font-size:18px}</style>
 <h1>Моите бягания</h1><p class=m>Последните ${L.length} бягания с проследяване – следата, километрите, снимките и съобщенията. Вижда ги само ти.</p>
-${L.map(r => `<a class=r href="/?run=${r.id}&id=${encodeURIComponent(key)}"><b>${r.race ? '🏁 ' + e(r.race) : 'Бягане'}</b> · ${(+r.km).toFixed(2).replace('.', ',')} км · ${hmsS(r.sec)}<div class=m>${d(r.s0)}${r.photos ? ' · 📷 ' + r.photos : ''}</div></a>`).join('') || '<p class=m>Още няма завършени бягания. Бягането се записва тук, когато започне следващото.</p>'}`;
+${L.map(r => `<a class=r href="/?${r.race ? 'race=' + encodeURIComponent(r.race) + '&' : ''}run=${r.id}&id=${encodeURIComponent(key)}"><b>${r.race ? '🏁 ' + e(r.race) : 'Бягане'}</b> · ${(+r.km).toFixed(2).replace('.', ',')} км · ${hmsS(r.sec)}<div class=m>${d(r.s0)}${r.photos ? ' · 📷 ' + r.photos : ''}</div></a>`).join('') || '<p class=m>Още няма завършени бягания. Бягането се записва тук, когато започне следващото.</p>'}`;
 }
 function fresh(extra) { return Object.assign({ trip: '', s0: 0, start: 0, mf: '', b: 0, rest: '', raw: [], simp: [], cum: 0, prev: null, marks: [], t0: 0, lt: 0, rev: 0, cov: [], covP: [] }, extra || {}); }
 if (!st.covP) st.covP = [];
@@ -590,7 +590,12 @@ function battRate(h, k) {
   return dt >= 1800 && d >= 2 ? Math.round(d / dt * 36000) / 10 : undefined;
 }
 async function liveJson(q) {
-  if (q.get('run')) return cfg.phoneId && q.get('id') === cfg.phoneId ? runJson(q.get('run')) : { ok: false, msg: 'Това бягане се вижда само от приложението.' };
+  if (q.get('run')) {
+    if (!cfg.phoneId || q.get('id') !== cfg.phoneId) return { ok: false, msg: 'Това бягане се вижда само от приложението.' };
+    const r = runJson(q.get('run')), race = q.get('race') || '';
+    if (r.ok && race) { try { const c = await raceCfg(race); r.plan = c.plan || null; if (c.test) r.test = c.test; else if (c.plan && race !== 'Ultrabalaton') r.test = realTest(race, c.plan); r.route = c.route || null; r.cpTypes = cpTypes[race] || {}; } catch (e) {} }
+    return r;
+  }
   try { expireRun(); } catch (e) {}
   const now = Math.round(Date.now() / 1000);
   const fromWatch = core.trip && core.trip === st.trip && !core.old;
