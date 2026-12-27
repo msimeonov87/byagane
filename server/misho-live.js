@@ -696,6 +696,15 @@ http.createServer(async (req, res) => {
       return send(200, 'application/json; charset=utf-8', JSON.stringify(res));
     }
     if (u.pathname === '/api/races') { const td = today(); return send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, plan: (sheetList.races || []).filter(r => r.date >= td).map(r => ({ name: r.name, date: r.date })), mine: Object.keys(myRaces).map(n => ({ name: n, date: myRaces[n].date || '', km: myRaces[n].km, target: myRaces[n].target })) })); }
+    if (u.pathname === '/api/coros-raw') {   // за проверка: какво точно праща COROS (подробности + началото на файла с точките); само с идентификатора на телефона
+      if (!cfg.phoneId || q.get('id') !== cfg.phoneId) return send(403, 'text/plain; charset=utf-8', 'Само от приложението.');
+      const out = { detail: readJ('coros-detail.json', null) };
+      try { const t = await query(cfg.liveUrl); out.live = Object.assign({}, t, { mergeFileUrl: !!t.mergeFileUrl });
+        if (t.mergeFileUrl) { const r = await get(t.mergeFileUrl, { headers: { Range: 'bytes=0-1500' } }); out.pointsSample = gunzipMaybe(r.body).slice(0, 1500); }
+        const f = (t.locationFileList || [])[0]; if (f) { const r = await get(f.fileUrl || f.url); out.fileSample = gunzipMaybe(r.body).slice(0, 800); }
+      } catch (e) { out.err = e.message; }
+      return send(200, 'application/json; charset=utf-8', JSON.stringify(out, null, 1));
+    }
     if (u.pathname === '/runs' || u.pathname === '/runs/' || u.pathname === '/api/runs') {   // само с идентификатора на телефона
       if (!cfg.phoneId || q.get('id') !== cfg.phoneId) return send(403, 'text/plain; charset=utf-8', 'Само от приложението.');
       return u.pathname === '/api/runs' ? send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, runs: runList() })) : send(200, 'text/html; charset=utf-8', runsHtml(q.get('id')));
