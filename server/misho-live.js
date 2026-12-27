@@ -415,8 +415,38 @@ async function alarmMail(subj, html, text) {
   try { await smtpSend(cfg.emails, subj, html, text); log('тревога:', subj); } catch (e) { log('имейл грешка', e.message); cfg.mailErr = e.message; saveCfg(); }
 }
 async function raceKm(race) { if (!race) return 0; try { const c = await raceCfg(race); return c.plan ? +c.plan.km : (c.test ? +c.test.km : 0); } catch (e) { return 0; } }
+
+// ── финал: имейл до зрителите (като при старта) ──
+async function notifyFinish(why) {
+  if (!st.s0 || st.finMailed || cfg.lastMailed !== st.s0) return;
+  st.finMailed = Date.now() / 1000; dirty = true;
+  if (!cfg.notify || !cfg.emails.length) return;
+  const end = st.ended || st.lt || Date.now() / 1000, sec = Math.max(0, end - st.s0), km = st.cum / 1000;
+  const hms = x => { x = Math.round(x); return Math.floor(x / 3600) + ':' + String(Math.floor(x % 3600 / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
+  const pace = km > 0.1 ? (s => Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0'))(sec / km) : '';
+  const race = (cfg.cur && cfg.cur.s0 === st.s0 && cfg.cur.race) || '', L = link();
+  const what = race ? 'финишира на „' + race + '“' : 'приключи бягането';
+  const line = `${km.toFixed(1).replace('.', ',')} км за ${hms(sec)}${pace ? ' · средно ' + pace + ' мин/км' : ''}`;
+  try {
+    await smtpSend(cfg.emails, 'Мишо ' + what + ' – ' + line,
+      `<p>Мишо ${what}: <b>${line}</b>.</p><p><a href="${L}" style="font-size:18px;font-weight:bold">Виж бягането на картата →</a></p><p style="color:#777">Страницата остава 6 часа след края.</p>`,
+      `Мишо ${what}: ${line}.\nКартата: ${L}\n`);
+    log('имейл за финал до', cfg.emails.length, 'адреса', why);
+  } catch (e) { log('имейл грешка (финал)', e.message); }
+}
+function polyDec(str) { const out = []; let i = 0, la = 0, lo = 0; while (i < str.length) { for (const k of [0, 1]) { let r = 0, sh = 0, b; do { b = str.charCodeAt(i++) - 63; r |= (b & 31) << sh; sh += 5; } while (b >= 32); const d = r & 1 ? ~(r >> 1) : r >> 1; if (k) lo += d; else la += d; } out.push([la / 1e5, lo / 1e5]); } return out; }
+const routeCache = {};
+async function racePts(race) { try { const c = await raceCfg(race), enc = c.route && c.route.enc; if (!enc) return null; if (routeCache[race] && routeCache[race].enc === enc) return routeCache[race].pts; const pts = polyDec(enc); routeCache[race] = { enc, pts }; return pts; } catch (e) { return null; } }
+function offDist(p, pts) { let m = 1e12; for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], kx = Math.cos(a[0] * Math.PI / 180) * 111320, ky = 110540;
+  const ax = (a[1] - p[1]) * kx, ay = (a[0] - p[0]) * ky, bx = (b[1] - p[1]) * kx, by = (b[0] - p[0]) * ky, dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+  let t = L ? -(ax * dx + ay * dy) / L : 0; t = Math.max(0, Math.min(1, t)); const x = ax + t * dx, y = ay + t * dy, d = Math.sqrt(x * x + y * y); if (d < m) m = d; } return m; }
 async function checkAlarms() {
   const now = Date.now() / 1000, race = activeRace();
+  if (st.s0 && !st.finMailed && cfg.lastMailed === st.s0) {
+    const corosEnd = core.trip && core.trip === st.trip && core.detail && String(core.detail.status) === '4';
+    const rkm = race ? await raceKm(race) : 0, reached = rkm && st.cum / 1000 >= rkm - 0.3 && now - st.lt > 120;
+    if (st.ended || corosEnd || reached) await notifyFinish(st.ended ? 'стоп' : corosEnd ? 'COROS' : 'дистанция');
+  }
   if (!race || !st.s0 || !st.raw.length || now - st.lt > 600 || now - st.s0 > 48 * 3600) return;   // само докато тече състезание и идват данни
   const km = await raceKm(race); if (km && st.cum / 1000 >= km - 0.5) return;   // финиширал
   const L = st.raw[st.raw.length - 1]; let i = st.raw.length - 1;
@@ -430,6 +460,14 @@ async function checkAlarms() {
   } else if (st.alarmed && still < 120) {
     st.alarmed = 0; dirty = true;
     await alarmMail('✓ Мишо отново се движи', `<p>Мишо отново се движи (км ${(st.cum / 1000).toFixed(1)}). <a href="${L2}">Страницата на живо</a></p>`, `Мишо отново се движи. ${L2}`);
+  }
+  const rp = await racePts(race);
+  if (rp && rp.length > 1) {
+    const off = offDist(L, rp);
+    if (off > 300) { if (!st.offSince) { st.offSince = L[2]; dirty = true; }
+      if (!st.offAl && L[2] - st.offSince >= 180) { st.offAl = 1; dirty = true;
+        await alarmMail('⚠ Мишо е излязъл от трасето (' + Math.round(off) + ' м)', `<p>Мишо е на <b>${Math.round(off)} м</b> от трасето вече ${Math.round((L[2] - st.offSince) / 60)} мин (км ${(st.cum / 1000).toFixed(1)}).</p><p>Къде е: <a href="${gmap(L[0], L[1])}">карта</a> · <a href="${L2}">страницата на живо</a></p>`, `Мишо е на ${Math.round(off)} м от трасето (км ${(st.cum / 1000).toFixed(1)}). Къде е: ${gmap(L[0], L[1])} · ${L2}`); } }
+    else if (off < 150) { if (st.offAl) await alarmMail('✓ Мишо е отново на трасето', `<p>Мишо е отново на трасето (км ${(st.cum / 1000).toFixed(1)}). <a href="${L2}">Страницата на живо</a></p>`, `Мишо е отново на трасето. ${L2}`); if (st.offSince || st.offAl) { st.offSince = 0; st.offAl = 0; dirty = true; } }
   }
   if (phone.batt != null && now - phone.t < 900) {
     if (phone.batt <= 15 && !st.battAl) { st.battAl = 1; dirty = true; await alarmMail('🔋 Телефонът на Мишо е на ' + phone.batt + '%', `<p>Батерията на телефона, от който идва проследяването, е <b>${phone.batt}%</b>. Ако падне, страницата спира да се обновява.</p><p><a href="${L2}">Страницата на живо</a></p>`, `Батерията на телефона е ${phone.batt}%. ${L2}`); }
