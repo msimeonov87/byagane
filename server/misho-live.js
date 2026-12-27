@@ -90,6 +90,45 @@ function get(url, opt) {
 }
 const gunzipMaybe = b => { try { return zlib.gunzipSync(b).toString('utf8'); } catch (e) { return b.toString('utf8'); } };
 
+
+// ── Telegram: аплодисментите от страницата идват при Мишо като известия (и на часовника) ──
+// токенът е в /etc/misho-live.env като TG_TOKEN=...; Мишо пише на бота „/start КОД“ (кодът е в администрацията)
+const TG = (process.env.TG_TOKEN || '').trim();
+if (!cfg.tgCode) { cfg.tgCode = String(100000 + Math.floor(Math.random() * 900000)); saveCfg(); }
+async function tg(method, params, timeout) {
+  if (!TG) return null;
+  const r = await get('https://api.telegram.org/bot' + TG + '/' + method + '?' + new URLSearchParams(params).toString(), { timeout: timeout || 15000 });
+  try { return JSON.parse(r.body.toString('utf8')); } catch (e) { return null; }
+}
+const tgSay = (text) => cfg.tgChat ? tg('sendMessage', { chat_id: cfg.tgChat, text, disable_web_page_preview: 'true' }).catch(() => {}) : null;
+let tgOff = 0;
+async function tgCmd(m) {
+  const t = String(m.text || '').trim(), chat = String(m.chat && m.chat.id || '');
+  if (/^\/start\b/.test(t)) {
+    if (t.split(/\s+/)[1] === cfg.tgCode) { cfg.tgChat = chat; cfg.tgClaps = true; saveCfg(); return tg('sendMessage', { chat_id: chat, text: '✅ Готово! Аплодисментите от страницата на живо ще идват тук.\n/off – спира ги · /on – пуска ги · /status – как върви бягането' }); }
+    return tg('sendMessage', { chat_id: chat, text: 'Това е личен бот. Напиши /start и кода от администрацията.' });
+  }
+  if (chat !== cfg.tgChat) return;
+  if (t === '/off') { cfg.tgClaps = false; saveCfg(); return tgSay('🔕 Аплодисментите са спрени. /on ги пуска пак.'); }
+  if (t === '/on') { cfg.tgClaps = true; saveCfg(); return tgSay('🔔 Аплодисментите идват пак.'); }
+  if (t === '/status') { const now = Date.now() / 1000; return tgSay(st.s0 && now - (st.lt || 0) < 3600 ? `Бягане: ${(st.cum / 1000).toFixed(1)} км · ${Math.round((now - st.s0) / 60)} мин · 👏 ${st.claps || 0}` : 'В момента няма бягане.'); }
+}
+async function tgLoop() {
+  if (!TG) return;
+  for (;;) {
+    try { const r = await tg('getUpdates', { offset: tgOff, timeout: 25 }, 40000); for (const u of (r && r.result) || []) { tgOff = u.update_id + 1; if (u.message) await tgCmd(u.message); } if (!r || !r.ok) await new Promise(z => setTimeout(z, 10000)); }
+    catch (e) { await new Promise(z => setTimeout(z, 10000)); }
+  }
+}
+// аплодисментите се събират и се пращат на всеки 30 сек в едно известие, за да не бръмчи часовникът постоянно
+let clapQ = []; const clapIp = new Map();
+setInterval(() => {
+  if (!clapQ.length) return; const q = clapQ; clapQ = [];
+  if (!cfg.tgChat || cfg.tgClaps === false) return;
+  const names = [...new Set(q.filter(Boolean))].slice(0, 6), rest = q.length - q.filter(Boolean).length;
+  tgSay(`👏 ${q.length > 1 ? q.length + ' аплодисмента' : 'Аплодисмент'}${names.length ? ': ' + names.join(', ') + (rest ? ' и още ' + rest : '') : ''} · км ${(st.cum / 1000).toFixed(1)}`);
+}, 30000);
+
 // ── COROS ──
 function parsePts(txt) {
   return String(txt).split(';').map(x => x.split(',')).filter(x => x.length >= 3 && +x[0] && +x[1])
@@ -567,7 +606,7 @@ async function liveJson(q) {
   const lp = st.raw[st.raw.length - 1]; if (lp) res.last = { lat: lp[0], lng: lp[1], t: lp[2] };
   const since = +q.get('since') || 0; res.track = st.simp.filter(p => p[2] > since);
   delete res.trip; delete res.old;
-  res.msgs = [];
+  res.msgs = []; res.claps = st.s0 ? (st.claps || 0) : 0;
   const ps = (st.s0 || 0) - 3600; res.photos = st.s0 ? photos.filter(x => x.t >= ps) : [];
   const race = q.get('race');
   if (race) {
@@ -600,6 +639,7 @@ function adminHtml(msg, planHtml) {
 <label><input type=checkbox name=notify ${cfg.notify ? 'checked' : ''} style="width:auto"> Прати имейл, когато започне бягане</label>
 <label>Ръчно избрано състезание (по избор)</label><input name=race value="${e(cfg.race)}" placeholder="празно = избира се само по датата">
 <small>Обикновено го остави празно: в деня на състезание (от „Сезон“, „Тест на живо“ с дата или зададено долу) страницата и имейлът водят към него сами. Днес: <b>${e(datedRace() || 'обикновена тренировка')}</b>. Връзката в имейла сега: ${e(link())}</small><br>
+<p style="margin:14px 0 4px"><b>Telegram (аплодисментите):</b> ${TG ? (cfg.tgChat ? "✅ свързан" : "напиши на бота <code>/start " + e(cfg.tgCode) + "</code>") : "няма TG_TOKEN в /etc/misho-live.env"}</p>
 <label>Тревога, ако стои на едно място (мин)</label><input name=alarmMin type=number min=5 max=180 value="${e(cfg.alarmMin || 25)}">
 <small>Само по време на състезание: ако не се е придвижил над 60 м толкова минути, отива имейл до адресите горе. Също и ако батерията на телефона или на часовника падне до 15%.</small>
 <button name=a value=save>Запази</button> <button name=a value=test>Запази и прати пробен имейл</button>
@@ -737,6 +777,19 @@ http.createServer(async (req, res) => {
       return send(200, 'application/json; charset=utf-8', JSON.stringify(res));
     }
     if (u.pathname === '/api/races') { const td = today(); return send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, plan: (sheetList.races || []).filter(r => r.date >= td).map(r => ({ name: r.name, date: r.date })), mine: Object.keys(myRaces).map(n => ({ name: n, date: myRaces[n].date || '', km: myRaces[n].km, target: myRaces[n].target })) })); }
+    if (u.pathname === '/api/clap') {   // 👏 от страницата (по едно на 10 сек от адрес)
+      const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim(), now = Date.now() / 1000;
+      if (!st.s0 || now - (st.lt || 0) > 1800) return send(200, 'application/json; charset=utf-8', '{"ok":false,"msg":"Мишо не бяга в момента."}');
+      if (now - (clapIp.get(ip) || 0) < 10) return send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: false, msg: 'Изчакай малко 🙂', claps: st.claps || 0 }));
+      clapIp.set(ip, now); if (clapIp.size > 5000) clapIp.clear();
+      st.claps = (st.claps || 0) + 1; dirty = true; clapQ.push(String(q.get('n') || '').replace(/[<>]/g, '').trim().slice(0, 30));
+      return send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, claps: st.claps }));
+    }
+    if (u.pathname === '/loc/live') {   // новият линк на COROS, изпратен от приложението („Сподели“ в COROS → „Мишо на живо“)
+      if (!cfg.phoneId || q.get('id') !== cfg.phoneId) return send(403, 'application/json; charset=utf-8', '{"ok":false,"msg":"Грешен идентификатор."}');
+      try { const nu = await resolveCoros(String(q.get('url') || '')); const same = nu === cfg.liveUrl; cfg.liveUrl = nu; saveCfg(); setTimeout(poll, 100); log('нов линк на COROS от приложението', same ? '(същият)' : ''); return send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, same, msg: same ? 'Линкът е същият – всичко е наред.' : 'Новият линк на COROS е записан.' })); }
+      catch (e) { return send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: false, msg: 'Това не е линк за live track на COROS.' })); }
+    }
     if (u.pathname === '/api/cptype') {   // вид на пункт (от картата в режим за редакция); само с идентификатора на телефона
       if (!cfg.phoneId || q.get('id') !== cfg.phoneId) return send(403, 'application/json; charset=utf-8', '{"ok":false,"msg":"Само от приложението."}');
       const race = String(q.get('race') || '').slice(0, 80), k = (+q.get('k')).toFixed(2), t = String(q.get('t') || '');
@@ -833,3 +886,4 @@ http.createServer(async (req, res) => {
     return send(200, c.type || 'text/html; charset=utf-8', c.body, { 'Cache-Control': 'public, max-age=60' });
   } catch (e) { log('req', e.message); send(500, 'text/plain', 'error'); }
 }).listen(PORT, '127.0.0.1', () => log('misho-live на порт', PORT));
+tgLoop();

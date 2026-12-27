@@ -32,6 +32,7 @@ tr.done td{color:var(--mute)}tr.next td{background:#fff4e5;font-weight:600}
 <h1 id="title">Ultrabalaton</h1>
 <p class="mute" id="sub">Мишо · 206,6 км около Балатон</p>
 <div class="card" id="now"><span class="mute">Зареждам…</span></div>
+<div id="clap"></div>
 <div id="map"></div>
 <div id="prof"></div>
 <div id="rp"></div>
@@ -177,6 +178,16 @@ function drawCps(cps,sc){
     if(!cpLayer||cpLayer._n!==cpKey){if(cpLayer)cpLayer.remove();cpLayer=L.layerGroup(cps.map(c=>L.marker(routeAt(c.k*sc),{icon:cpIcon(c)}).bindPopup('',{closeButton:EDIT,offset:[0,-6]}))).addTo(map);cpLayer._n=cpKey}
     cpLayer.getLayers().forEach((m,i)=>{const c=cps[i];if(!(m.isPopupOpen&&m.isPopupOpen()))m.setPopupContent(cpTxt(c))});
 }
+// ── 👏 аплодисменти: един бутон, без текст; при Мишо идват като известие в Telegram (и на часовника) ──
+let CLAPN=0,CLAPBUSY=false;
+function drawClap(j,live){const el=document.getElementById('clap');if(!el||DEMO||RUNID||!OWN)return;CLAPN=Math.max(CLAPN,j.claps||0);
+  if(!live){el.dataset.on='';el.innerHTML=CLAPN?`<div class="card" style="padding:10px 14px"><span class="mute">👏 ${CLAPN} аплодисмента за това бягане</span></div>`:'';return}
+  if(el.dataset.on==='1'){const c=document.getElementById('clapn');if(c)c.textContent=CLAPN;return}
+  let nm='';try{nm=localStorage.getItem('clapname')||''}catch(e){}
+  el.dataset.on='1';el.innerHTML=`<div class="card" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px"><button id="clapb" class="btn" style="font-size:18px;padding:8px 16px">👏 Аплодирай Мишо</button><input id="clapnm" placeholder="Име (по желание)" maxlength="30" value="${esc(nm)}" style="flex:1;min-width:120px;font:15px system-ui;padding:8px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit"><span class="mute">👏 <b id="clapn">${CLAPN}</b></span><span id="clapmsg" class="mute" style="width:100%"></span></div>`;
+  document.getElementById('clapb').onclick=async()=>{if(CLAPBUSY)return;CLAPBUSY=true;const n=document.getElementById('clapnm').value.trim(),m=document.getElementById('clapmsg');try{localStorage.setItem('clapname',n)}catch(e){}
+    try{const r=await (await fetch('/api/clap?n='+encodeURIComponent(n))).json();if(r.claps!=null){CLAPN=r.claps;document.getElementById('clapn').textContent=CLAPN}m.textContent=r.ok?'Мишо ще го получи 🙌':(r.msg||'')}catch(e){m.textContent='Няма връзка.'}
+    setTimeout(()=>{CLAPBUSY=false},1500)}}
 function drawMap(j,cps,kmNow,live){
   if(!window.L)return;const el=document.getElementById('map');
   if(TEST||RUN)j.route=null;
@@ -338,7 +349,7 @@ async function load(){
     if(live&&age>60)live=false; // без нови данни над час – смятаме, че е приключило
     if(j.archived&&!document.title.includes('·')){const t=new Intl.DateTimeFormat('bg-BG',{timeZone:RACE.tz,day:'numeric',month:'long',year:'numeric'}).format(st);document.title='Бягане · '+t;document.getElementById('title').textContent=(j.race?'🏁 '+j.race:'Бягане')+' · '+t;document.getElementById('sub').textContent='От архива – вижда го само Мишо'}
     if(!live&&!j.archived&&age>(SET?2880:180)){ // старо бягане – зрителите го виждат до 3 часа, личната страница (?set=1) – до 48 часа
-      document.getElementById('now').innerHTML='<div class="big">В момента Мишо не бяга</div><div class="mute">Щом пусне проследяването, тук ще се появи къде е.</div>';
+      {const ce=document.getElementById('clap');if(ce){ce.innerHTML='';ce.dataset.on=''}}document.getElementById('now').innerHTML='<div class="big">В момента Мишо не бяга</div><div class="mute">Щом пусне проследяването, тук ще се появи къде е.</div>';
       document.getElementById('map').style.display='none';return}
     const WT=watchTimer(j),el=WT?WT.sec:(live&&st?(NOW()-st)/1000:sec), pace=has&&el?hms(el/km).replace(/^0:/,''):'—';
     let h;
@@ -349,7 +360,7 @@ async function load(){
       <div><div class="mute">Среден пейс</div><div class="big">${pace}</div><div class="mute">мин/км${live?' · сега '+nowPace():''}</div></div></div>
       ${live?stillHtml([],0):''}${live?battFc(j,el/km,km):''}${live?`<p class="ex" id="wx">${WX.h}</p>`:''}
       <p class="mute" style="margin:8px 0 0">${live?'На живо · обновено в '+fmtT(tNow)+battTxt(j)+(age>20?' – <span class="late">няма нови данни от '+Math.round(age)+' мин (може да е без покритие)</span>':''):'Бягането приключи'+(st?' · старт '+fmtD(st):'')}</p>`;
-    document.getElementById('now').innerHTML=h;drawMap(j,[],kmNow,live);if(live&&j.last&&j.last.lat)weather([j.last.lat,j.last.lng]);return}
+    document.getElementById('now').innerHTML=h;drawClap(j,live);drawMap(j,[],kmNow,live);if(live&&j.last&&j.last.lat)weather([j.last.lat,j.last.lng]);return}
   const WTR=watchTimer(j),elapsed=WTR?WTR.sec:(tNow-start)/1000, pNow=planSec(plan,kmNow), ratio=live&&pNow>600?elapsed/pNow:1;ETA={kmNow,plan,ratio,elapsed,start,live,started};
   const cps=RACE.cps.map(([n,k])=>{const tk=k*scale,p=planSec(plan,tk);const pt=(live||(started&&kmNow>0.2))&&kmNow>=tk?passAt(j,tk/f):null;return{n,k,tk,p,pt}});
   const nx=cps.find(c=>!c.pt), lastCp=[...cps].reverse().find(c=>c.pt);
@@ -370,7 +381,7 @@ async function load(){
     ${nx?`<p style="margin:8px 0 0">Следващ пункт: <b>${nx.n}</b> (${km1(nx.k)} км) – по план за ${hms(nx.p)}: <b class="big" style="font-size:22px">${cdp(start+nx.p*1000)}</b></p>`:'<p><b>Финиширал!</b></p>'}
     <p class="ex" id="wx">${WX.h}</p>
     ${battFc(j,kmNow>0.1?elapsed/kmNow:0,kmNow)}<p class="mute" style="margin:6px 0 0">Обновено в ${fmtT(tNow)}${battTxt(j)}${age>20?' – <span class="late">няма нови данни от '+Math.round(age)+' мин (може да е без покритие)</span>':''}</p>`}
-  document.getElementById('now').innerHTML=h;
+  document.getElementById('now').innerHTML=h;drawClap(j,live);
   if(!document.getElementById('note').dataset.on)document.getElementById('note').dataset.on=1,document.getElementById('note').innerHTML='<details><summary>Как се чете таблицата?</summary>„По план“ е времето от старта, за което Мишо трябва да стигне до пункта. „Остават“ отброява на обратно колко време има дотам по плана (например −1:36:00 → 0:00:00). Ако времето изтече, преди да е минал, става + и показва колко закъснява. Щом мине през пункта, се вижда за колко време от старта е стигнал и разликата спрямо плана: − значи, че е по-бърз, + значи, че е по-бавен.</details>';
   const dcl=d=>d>0?'late':'ok';
   let stTot=0,stAny=false;

@@ -40,6 +40,15 @@
         </activity>
 
         <activity android:name=".MapActivity" android:exported="false" android:label="Карта" />
+        <!-- „Сподели“ в приложението COROS → „Мишо на живо“: новият линк на live track отива на сървъра -->
+        <activity android:name=".ShareActivity" android:exported="true" android:label="Мишо на живо – линк от COROS"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
         <activity android:name=".RaceActivity" android:exported="false" android:label="Пробно състезание" android:windowSoftInputMode="adjustResize" />
 
         <receiver android:name=".BootReceiver" android:exported="true">
