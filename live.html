@@ -195,7 +195,7 @@ function drawPhotos(P){if(!map)return;const ids=P.map(x=>x.id).join(',');if(ids=
   phLayer=L.layerGroup(P.map(x=>L.marker([x.lat,x.lng],{icon:L.divIcon({className:'ph',html:'📷',iconSize:[22,22],iconAnchor:[11,11]})}).bindPopup(`<div class="phpop"><a href="/photo/${x.id}.jpg" target="_blank"><img src="/photo/${x.id}.jpg" alt=""></a>${x.c?'<div style="margin-top:4px">'+esc(x.c)+'</div>':''}<div class="mute" style="font-size:12px">${fmtD(x.t*1000)}${x.k!=null?' · км '+km1(x.k):''}</div></div>`,{maxWidth:260}))).addTo(map)}
 // ── съобщения от следящите ──
 let SPK='',SPR=[],SPB=1e9,SPN=0,SPM=[],SPT0=0,SPST=0.25,ELS=null;
-const ELC=new Map(),SPE={};let ELB=false,ELERR='',ELAT=0,SPBND=[];
+const ELC=new Map(),SPE={};let ELS2=new Map();let ELB=false,ELERR='',ELAT=0,SPBND=[];
 const ek=p=>p[0].toFixed(5)+','+p[1].toFixed(5);
 async function eleFill(pts){const need=[...new Set(pts.map(ek))].filter(x=>!ELC.has(x));
   for(let i=0;i<need.length;i+=100){const ch=need.slice(i,i+100).map(x=>x.split(','));
@@ -204,11 +204,13 @@ async function eleFill(pts){const need=[...new Set(pts.map(ek))].filter(x=>!ELC.
 // точки по следата на всеки ~40 м (с времето им)
 function eleSamples(){const S=[];let acc=0;for(let i=0;i<TRACK.length;i++){const p=TRACK[i];if(!i){S.push(p);continue}acc+=hav(TRACK[i-1],p);if(acc>=40){S.push(p);acc=0}}
   const L=TRACK[TRACK.length-1];if(S.length&&S[S.length-1]!==L)S.push(L);return S}
-function updn(es){let up=0,dn=0,ref=es[0];for(const e of es){if(e-ref>=2){up+=e-ref;ref=e}else if(ref-e>=2){dn+=ref-e;ref=e}}return [Math.round(up),Math.round(dn)]}
+function updn(es){let up=0,dn=0,ref=es[0];for(const e of es){if(e-ref>=3){up+=e-ref;ref=e}else if(ref-e>=3){dn+=ref-e;ref=e}}return [Math.round(up),Math.round(dn)]}
 async function splitEle(bounds){if(bounds)SPBND=bounds;if(ELB||!TRACK.length)return;const todo=SPBND.filter(b=>!SPE[b.i]);if(!todo.length)return;ELB=true;ELAT=Date.now();
   try{const S=eleSamples();await eleFill(S);ELS=S;
+    // изглаждане ±2 точки (~200 м): релефната карта е на клетки от ~90 м и без изглаждане всяка граница между клетки се брои за изкачване
+    const raw=S.map(p=>ELC.get(ek(p)));ELS2=new Map(S.map((p,i)=>{let s=0,n=0;for(let k=Math.max(0,i-2);k<=Math.min(S.length-1,i+2);k++)if(raw[k]!=null){s+=raw[k];n++}return [p,n?s/n:raw[i]]}));
     for(const b of todo){const seg=S.filter(p=>p[2]>=b.a&&p[2]<=b.b);const before=[...S].reverse().find(p=>p[2]<b.a);if(before)seg.unshift(before);
-      if(seg.length<2)continue;SPE[b.i]=updn(seg.map(p=>ELC.get(ek(p))))}
+      if(seg.length<2)continue;SPE[b.i]=updn(seg.map(p=>ELS2.get(p)))}
     ELERR='';splitsRender()}catch(e){ELERR=String(e&&e.message||e);splitsRender()}finally{ELB=false}}
 setInterval(()=>{if(!ELB&&SPBND.some(b=>!SPE[b.i])&&Date.now()-ELAT>30e3)splitEle()},10e3);
 function kmAtT(t){const M=SPM;if(t<=SPT0)return 0;let i=M.findIndex(x=>x>=t);if(i<0)return M.length*SPST;const a=i?M[i-1]:SPT0;return (i+(t-a)/Math.max(1,M[i]-a))*SPST}

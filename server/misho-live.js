@@ -265,7 +265,8 @@ async function poll() {
   }
   core = c; dirty = true;
   const active = t.status === 1 && !(c.detail && String(c.detail.status) === '4');
-  if (active && !wasActive && s0 && cfg.lastMailed !== s0 && Date.now() / 1000 - s0 < 1800) notifyStart(s0);
+  // известие при старт: не само при прехода (часът на старта понякога идва чак при следващото четене) – lastMailed пази от повторение
+  if (active && s0 && cfg.lastMailed !== s0 && Date.now() / 1000 - s0 < 3600) { log('известие за старт (COROS)', new Date(s0 * 1000).toISOString()); notifyStart(s0); }
   else if (s0 && (!cfg.cur || cfg.cur.s0 !== s0) && cfg.lastMailed !== s0) { cfg.cur = { s0, race: cfg.race || datedRace(new Date(s0 * 1000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Sofia' })) }; saveCfg(); }
   wasActive = active;
 }
