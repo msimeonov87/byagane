@@ -324,12 +324,14 @@ async function load(){
       <p class="mute" style="margin:8px 0 0">${live?'На живо · обновено в '+fmtT(tNow)+battTxt(j)+(age>20?' – <span class="late">няма нови данни от '+Math.round(age)+' мин (може да е без покритие)</span>':''):'Бягането приключи'+(st?' · старт '+fmtD(st):'')}</p>`;
     document.getElementById('now').innerHTML=h;drawMap(j,[],kmNow,live);if(live&&j.last&&j.last.lat)weather([j.last.lat,j.last.lng]);return}
   const elapsed=(tNow-start)/1000, pNow=planSec(plan,kmNow), ratio=live&&pNow>600?elapsed/pNow:1;ETA={kmNow,plan,ratio,elapsed,start,live,started};
-  const cps=RACE.cps.map(([n,k])=>{const tk=k*scale,p=planSec(plan,tk);const pt=live&&kmNow>=tk?passAt(j,tk/f):null;return{n,k,tk,p,pt}});
+  const cps=RACE.cps.map(([n,k])=>{const tk=k*scale,p=planSec(plan,tk);const pt=(live||(started&&kmNow>0.2))&&kmNow>=tk?passAt(j,tk/f):null;return{n,k,tk,p,pt}});
   const nx=cps.find(c=>!c.pt), lastCp=[...cps].reverse().find(c=>c.pt);
   // горна карта
   let h='';
   if(RACE.isTest&&!RACE.start&&!live){h=`<div class="mute">${RACE.isReal?'Състезание':'Пробно състезание'}</div><div class="big">Стартът е, когато Мишо пусне часовника</div><div class="mute">${RACE.isReal?'по план':'цел'} ${plan&&plan.total?hms(plan.total):'—'} за ${km1(RACE.trackKm||0)} км</div>`}
   else if(!started&&!live){h=`<div class="mute">Стартът е</div><div class="big">${new Intl.DateTimeFormat('bg-BG',{timeZone:RACE.tz,day:'numeric',month:'long'}).format(start)}, ${fmtT(start)}</div><div class="mute">${(start-NOW())>172800e3?'след '+Math.ceil((start-NOW())/864e5)+' дни':'остават '+cd(start)} · прогноза ${plan&&plan.total?hm(plan.total):'—'} ч</div>`}
+  else if(!live&&started&&kmNow>0.2&&TRACK.length>1){const el=(tNow-start)/1000,pp=planSec(plan,kmNow),d=pp!=null?el-pp:null;
+    h=`<div class="row"><div><div class="mute">Пробягани</div><div class="big">${km1(kmNow)} км</div></div><div><div class="mute">Време</div><div class="big">${hms(el)}</div></div><div><div class="mute">Среден пейс</div><div class="big">${hms(el/kmNow).replace(/^0:/,'')}</div><div class="mute">мин/км</div></div>${d!=null?`<div><div class="mute">Спрямо плана</div><div class="big ${d>0?'late':'ok'}">${sg(d)}</div><div class="mute">${d>0?'зад плана':'пред плана'}</div></div>`:''}</div><p class="mute" style="margin:8px 0 0">Бягането приключи · старт ${fmtD(start)}</p>`}
   else if(!live){h=`<div class="big">Проследяването не е активно</div><div class="mute">Последно: ${kmNow?km1(kmNow)+' км'+(j.last?' в '+fmtT(j.last.t*1000):''):'няма данни'}</div>`}
   else{const d=elapsed-pNow;const age=(NOW()-tNow)/60000;
     h=`<div class="row"><div><div class="mute">Пробягани</div><div class="big">${km1(kmNow)} км</div><div class="mute">от ${km1(RACE.trackKm)} </div></div><div><div class="mute">Време от старта</div><div class="big clk" data-from="${start}">${hms((NOW()-start)/1000)}</div><div class="mute">по план финал за ${plan&&plan.total?hm(plan.total):'—'}</div></div>
