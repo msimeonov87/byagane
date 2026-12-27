@@ -878,7 +878,7 @@ http.createServer(async (req, res) => {
     // страници: / → тренировка или състезание; останалото – от GitHub
     let p = u.pathname;
     const ar = activeRace();
-    if ((p === '/' || p === '/live.html') && !q.get('race') && ar && !q.get('set')) { res.writeHead(302, { Location: '/?race=' + encodeURIComponent(ar) }); return res.end(); }
+    if ((p === '/' || p === '/live.html') && !q.get('race') && ar && !q.get('set') && !q.get('run')) { res.writeHead(302, { Location: '/?race=' + encodeURIComponent(ar) }); return res.end(); }
     if (p === '/' || p === '/index.html') p = q.get('race') ? '/live.html' : '/run.html';
     if (!/^\/[\w.-]+\.(html|png|jpg|svg|ico|webmanifest|json)$/.test(p) || /manifest|sw\.js/.test(p)) return send(404, 'text/plain', 'not found');
     const c = await page(p);
