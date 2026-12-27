@@ -39,6 +39,7 @@ tr.done td{color:var(--mute)}tr.next td{background:#fff4e5;font-weight:600}
 <a class="btn" id="coros" target="_blank" rel="noopener">Картата на COROS ↗</a>
 <div id="setbox"></div>
 <div id="splits"></div>
+<div id="share"></div>
 <h2 id="cph">Пунктове</h2>
 <p class="mute" id="note"></p>
 <table id="tbl"></table>
@@ -188,6 +189,41 @@ function drawClap(j,live){const el=document.getElementById('clap');if(!el||DEMO|
   document.getElementById('clapb').onclick=async()=>{if(CLAPBUSY)return;CLAPBUSY=true;const n=document.getElementById('clapnm').value.trim(),m=document.getElementById('clapmsg');try{localStorage.setItem('clapname',n)}catch(e){}
     try{const r=await (await fetch('/api/clap?n='+encodeURIComponent(n))).json();if(r.claps!=null){CLAPN=r.claps;document.getElementById('clapn').textContent=CLAPN}m.textContent=r.ok?'Мишо ще го получи 🙌':(r.msg||'')}catch(e){m.textContent='Няма връзка.'}
     setTimeout(()=>{CLAPBUSY=false},1500)}}
+// ── картинка с резултата за споделяне (Instagram/Facebook/Strava): следата + км, време, пейс; по желание върху твоя снимка ──
+let SHARE=null,SHPHOTO=null;
+function drawShare(){const el=document.getElementById('share');if(!el)return;if(!SHARE||TRACK.length<2||DEMO){el.innerHTML='';el.dataset.on='';return}
+  if(el.dataset.on==='1')return;el.dataset.on='1';
+  el.innerHTML=`<details class="card"><summary style="cursor:pointer"><b>📸 Картинка с резултата</b> <span class="mute">· за Instagram, Facebook, Strava</span></summary>
+  <p class="mute" style="margin:8px 0">По желание сложи своя снимка отдолу – следата и резултатът се слагат върху нея. Всичко става на телефона, нищо не се качва.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><label class="btn" style="cursor:pointer">🖼 Избери снимка<input id="shfile" type="file" accept="image/*" style="display:none"></label><button class="btn" id="shnone">Без снимка</button></div>
+  <canvas id="shcv" width="1080" height="1350" style="width:100%;max-width:420px;border-radius:12px;display:block"></canvas>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" id="shshare">📤 Сподели</button><button class="btn" id="shdl">⬇ Изтегли</button></div><p id="shmsg" class="mute" style="margin:6px 0 0"></p></details>`;
+  el.querySelector('details').addEventListener('toggle',e=>{if(e.target.open)renderShare()});
+  document.getElementById('shfile').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;const im=new Image();im.onload=()=>{SHPHOTO=im;renderShare()};im.src=URL.createObjectURL(f)};
+  document.getElementById('shnone').onclick=()=>{SHPHOTO=null;renderShare()};
+  const blob=()=>new Promise(r=>document.getElementById('shcv').toBlob(r,'image/jpeg',0.92)),fname=()=>'misho-'+new Date(SHARE.start||NOW()).toISOString().slice(0,10)+'.jpg';
+  document.getElementById('shdl').onclick=async()=>{const b=await blob(),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=fname();document.body.appendChild(a);a.click();a.remove()};
+  document.getElementById('shshare').onclick=async()=>{const b=await blob(),f=new File([b],fname(),{type:'image/jpeg'}),m=document.getElementById('shmsg');
+    if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]})}catch(e){}}else m.textContent='Този браузър не може да споделя направо – натисни „Изтегли“ и я сподели от галерията.'}}
+function renderShare(){const cv=document.getElementById('shcv');if(!cv||!SHARE)return;const g=cv.getContext('2d'),W=1080,H=1350;
+  g.fillStyle='#14161a';g.fillRect(0,0,W,H);
+  if(SHPHOTO){const r=Math.max(W/SHPHOTO.width,H/SHPHOTO.height),w=SHPHOTO.width*r,h=SHPHOTO.height*r;g.drawImage(SHPHOTO,(W-w)/2,(H-h)/2,w,h)}
+  const gr=g.createLinearGradient(0,H*0.45,0,H);gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(0,0,0,.82)');g.fillStyle=gr;g.fillRect(0,0,W,H);
+  if(SHPHOTO){g.fillStyle='rgba(0,0,0,.25)';g.fillRect(0,0,W,H)}
+  // следата: вписана в горната част
+  const P=TRACK,lat0=P.reduce((a,p)=>a+p[0],0)/P.length,kx=Math.cos(lat0*Math.PI/180);let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+  const XY=P.map(p=>{const x=p[1]*kx,y=-p[0];x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);return [x,y]});
+  const bx=90,by=110,bw=W-180,bh=H*0.52,sc=Math.min(bw/Math.max(1e-9,x1-x0),bh/Math.max(1e-9,y1-y0)),ox=bx+(bw-(x1-x0)*sc)/2,oy=by+(bh-(y1-y0)*sc)/2;
+  const path=()=>{g.beginPath();XY.forEach(([x,y],i)=>{const X=ox+(x-x0)*sc,Y=oy+(y-y0)*sc;i?g.lineTo(X,Y):g.moveTo(X,Y)})};
+  g.lineJoin=g.lineCap='round';path();g.strokeStyle='rgba(0,0,0,.6)';g.lineWidth=20;g.stroke();path();g.strokeStyle='#ffd60a';g.lineWidth=11;g.stroke();
+  const [sx,sy]=XY[0],[ex,ey]=XY[XY.length-1];g.fillStyle='#fff';g.beginPath();g.arc(ox+(sx-x0)*sc,oy+(sy-y0)*sc,13,0,7);g.fill();g.fillStyle='#ffd60a';g.strokeStyle='#000';g.lineWidth=5;g.beginPath();g.arc(ox+(ex-x0)*sc,oy+(ey-y0)*sc,15,0,7);g.fill();g.stroke();
+  // текстът
+  const F='system-ui,-apple-system,Segoe UI,Roboto,sans-serif';g.fillStyle='#fff';g.textBaseline='alphabetic';
+  g.font='600 54px '+F;g.fillText(SHARE.title,80,H-330,W-160);
+  g.font='36px '+F;g.fillStyle='rgba(255,255,255,.8)';g.fillText(new Intl.DateTimeFormat('bg-BG',{day:'numeric',month:'long',year:'numeric'}).format(SHARE.start||NOW())+' · Мишо',80,H-275);
+  const st=[[(Math.round(SHARE.km*100)/100).toFixed(2).replace('.',','),'км'],[hms(SHARE.sec),'време'],[hms(SHARE.sec/SHARE.km).replace(/^0:0?/,''),'мин/км']],cw=(W-160)/3;
+  st.forEach(([v,l],i)=>{const x=80+i*cw;g.fillStyle='#ffd60a';g.font='700 68px '+F;g.fillText(v,x,H-160,cw-24);g.fillStyle='rgba(255,255,255,.75)';g.font='34px '+F;g.fillText(l,x,H-112)});
+  g.fillStyle='rgba(255,255,255,.55)';g.font='28px '+F;g.fillText('misho.backyard-ultra.bg',80,H-50)}
 function drawMap(j,cps,kmNow,live){
   if(!window.L)return;const el=document.getElementById('map');
   if(TEST||RUN)j.route=null;
@@ -348,10 +384,11 @@ async function load(){
     const st=j.detail&&j.detail.startMs||0, sec=j.detail&&j.detail.sec||0, km=kmNow, age=(NOW()-tNow)/60000, has=km>0.01;
     if(live&&age>60)live=false; // без нови данни над час – смятаме, че е приключило
     if(j.archived&&!document.title.includes('·')){const t=new Intl.DateTimeFormat('bg-BG',{timeZone:RACE.tz,day:'numeric',month:'long',year:'numeric'}).format(st);document.title='Бягане · '+t;document.getElementById('title').textContent=(j.race?'🏁 '+j.race:'Бягане')+' · '+t;document.getElementById('sub').textContent='От архива – вижда го само Мишо'}
-    if(!live&&!j.archived&&age>(SET?2880:180)){ // старо бягане – зрителите го виждат до 3 часа, личната страница (?set=1) – до 48 часа
+    if(!live&&!j.archived&&age>(SET?2880:360)){ // старо бягане – зрителите го виждат до 6 часа (като сървъра), личната страница (?set=1) – до 48 часа
       {const ce=document.getElementById('clap');if(ce){ce.innerHTML='';ce.dataset.on=''}}document.getElementById('now').innerHTML='<div class="big">В момента Мишо не бяга</div><div class="mute">Щом пусне проследяването, тук ще се появи къде е.</div>';
       document.getElementById('map').style.display='none';return}
     const WT=watchTimer(j),el=WT?WT.sec:(live&&st?(NOW()-st)/1000:sec), pace=has&&el?hms(el/km).replace(/^0:/,''):'—';
+    SHARE=!live&&has&&km>0.3?{km,sec:sec||el,start:st,title:j.race||'Бягане'}:null;drawShare();
     let h;
     if(!has&&live&&st)h=`<div class="big">Мишо тръгна</div><div class="mute">Проследяването е пуснато преди <span class="clk" data-from="${st}">${hms((NOW()-st)/1000)}</span> – чака първите метри по трасето.${battTxt(j)}</div>`;
     else if(!has)h='<div class="big">Още няма бягане</div><div class="mute">Щом Мишо пусне проследяването, тук ще се появи къде е.</div>';
@@ -368,7 +405,7 @@ async function load(){
   let h='';
   if(RACE.isTest&&!RACE.start&&!live){h=`<div class="mute">${RACE.isReal?'Състезание':'Пробно състезание'}</div><div class="big">Стартът е, когато Мишо пусне часовника</div><div class="mute">${RACE.isReal?'по план':'цел'} ${plan&&plan.total?hms(plan.total):'—'} за ${km1(RACE.trackKm||0)} км</div>`}
   else if(!started&&!live){h=`<div class="mute">Стартът е</div><div class="big">${new Intl.DateTimeFormat('bg-BG',{timeZone:RACE.tz,day:'numeric',month:'long'}).format(start)}, ${fmtT(start)}</div><div class="mute">${(start-NOW())>172800e3?'след '+Math.ceil((start-NOW())/864e5)+' дни':'остават '+cd(start)} · прогноза ${plan&&plan.total?hm(plan.total):'—'} ч</div>`}
-  else if(!live&&started&&kmNow>0.2&&TRACK.length>1){const el=j.detail&&j.detail.sec?j.detail.sec:(tNow-start)/1000,pp=planSec(plan,kmNow),d=pp!=null?el-pp:null;
+  else if(!live&&started&&kmNow>0.2&&TRACK.length>1){const el=j.detail&&j.detail.sec?j.detail.sec:(tNow-start)/1000;SHARE={km:kmNow,sec:el,start,title:RACE.name||'Бягане'};drawShare();const _x=0,pp=planSec(plan,kmNow),d=pp!=null?el-pp:null;
     h=`<div class="row"><div><div class="mute">Пробягани</div><div class="big">${km1(kmNow)} км</div></div><div><div class="mute">Време</div><div class="big">${hms(el)}</div></div><div><div class="mute">Среден пейс</div><div class="big">${hms(el/kmNow).replace(/^0:/,'')}</div><div class="mute">мин/км</div></div>${d!=null?`<div><div class="mute">Спрямо плана</div><div class="big ${d>0?'late':'ok'}">${sg(d)}</div><div class="mute">${d>0?'зад плана':'пред плана'}</div></div>`:''}</div><p class="mute" style="margin:8px 0 0">Бягането приключи · старт ${fmtD(start)}</p>`}
   else if(!live){h=`<div class="big">Проследяването не е активно</div><div class="mute">Последно: ${kmNow?km1(kmNow)+' км'+(j.last?' в '+fmtT(j.last.t*1000):''):'няма данни'}</div>`}
   else{const d=elapsed-pNow;const age=(NOW()-tNow)/60000;
