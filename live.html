@@ -69,6 +69,16 @@ const cdp=at=>{const r=(NOW()-at)/1000;return `<span class="cdp ${r>0?'late':'ok
 setInterval(()=>{for(const e of document.querySelectorAll('.cdp')){const r=(NOW()-+e.dataset.at)/1000;e.textContent=sg(r);e.className='cdp '+(r>0?'late':'ok')}for(const e of document.querySelectorAll('.cd')){const r=(+e.dataset.at-NOW())/1000;e.textContent=r>0?e.dataset.pre+hms(r):'всеки момент'}for(const e of document.querySelectorAll('.clk'))e.textContent=hms((NOW()-+e.dataset.from)/1000)},1000);
 const pfmt=sk=>{if(!sk||!isFinite(sk)||sk>1800)return '—';sk=Math.round(sk);return Math.floor(sk/60)+':'+String(sk%60).padStart(2,'0')};
 let DEMO_CP=null;
+// ── престой на пункт: колко време точките около момента на минаване стоят в кръг от 50 м ──
+function stopAt(ptMs){if(!ptMs||TRACK.length<2)return null;const t=ptMs/1000;let i=0,bd=1e12;
+  for(let k=0;k<TRACK.length;k++){const d=Math.abs(TRACK[k][2]-t);if(d<bd){bd=d;i=k}}if(bd>900)return null;
+  // търсим най-дългия престой, започнал до 5 мин след минаването (на пункта често се спира малко след отметката)
+  let best={sec:0,open:false};
+  for(let c=i;c<TRACK.length&&TRACK[c][2]<=t+300;c++){const C=TRACK[c];let a=c,b=c;
+    while(a>0&&hav(TRACK[a-1],C)<50&&TRACK[a-1][2]>=t-300)a--;while(b<TRACK.length-1&&hav(TRACK[b+1],C)<50)b++;
+    const sec=TRACK[b][2]-TRACK[a][2];if(sec>best.sec)best={sec,open:b===TRACK.length-1};c=Math.max(c,b)}
+  return best.sec>=60?best:{sec:0,open:false}}
+function stopTxt(st,live){if(!st)return '—';if(!st.sec)return '<span class="mute">—</span>';const m=Math.round(st.sec/60);return st.open&&live?`<b class="late">⏸ ${m} мин…</b>`:m+' мин'}
 // ── стои ли на място: колко време последните точки са в радиус 40 м ──
 function stillFor(){if(TRACK.length<2)return 0;const L=TRACK[TRACK.length-1];let i=TRACK.length-1;while(i>0&&hav(TRACK[i-1],L)<40)i--;return L[2]-TRACK[i][2]}
 function stillHtml(cps,kmOff){const s=DEMO?0:stillFor();if(s<180)return '';const c=(cps||[]).find(c=>Math.abs(c.k-kmOff)<0.8);
@@ -352,10 +362,12 @@ async function load(){
   document.getElementById('now').innerHTML=h;
   if(!document.getElementById('note').dataset.on)document.getElementById('note').dataset.on=1,document.getElementById('note').innerHTML='<details><summary>Как се чете таблицата?</summary>„По план“ е времето от старта, за което Мишо трябва да стигне до пункта. „Остават“ отброява на обратно колко време има дотам по плана (например −1:36:00 → 0:00:00). Ако времето изтече, преди да е минал, става + и показва колко закъснява. Щом мине през пункта, се вижда за колко време от старта е стигнал и разликата спрямо плана: − значи, че е по-бърз, + значи, че е по-бавен.</details>';
   const dcl=d=>d>0?'late':'ok';
-  document.getElementById('tbl').innerHTML='<tr class="mute"><td>Пункт</td><td class="n dsk">Км</td><td class="n dsk">По план</td><td class="n">Остават / минал</td><td class="n">Разлика</td></tr>'+cps.map(c=>{
+  let stTot=0,stAny=false;
+  document.getElementById('tbl').innerHTML='<tr class="mute"><td>Пункт</td><td class="n dsk">Км</td><td class="n dsk">По план</td><td class="n">Остават / минал</td><td class="n">Престой</td><td class="n">Разлика</td></tr>'+cps.map(c=>{
     const pl=hms(c.p), sub=`<span class="mob">${km1(c.k)} км · по план ${pl}</span>`;
-    if(c.pt){const d=(c.pt-start)/1000-c.p;return `<tr class="done"><td>✓ ${c.n}${sub}</td><td class="n dsk">${km1(c.k)}</td><td class="n dsk">${pl}</td><td class="n"><b>${hms((c.pt-start)/1000)}</b></td><td class="n"><b class="${dcl(d)}">${sg(d)}</b></td></tr>`}
-    return `<tr class="${live&&c===nx?'next':''}"><td>${c.n}${sub}</td><td class="n dsk">${km1(c.k)}</td><td class="n dsk">${pl}</td><td class="n">${live||(started&&!(RACE.isTest&&!RACE.start))?cdp(start+c.p*1000):''}</td><td class="n"></td></tr>`}).join('');
+    if(c.pt){const d=(c.pt-start)/1000-c.p,so=stopAt(c.pt);if(so){stTot+=so.sec;stAny=true}return `<tr class="done${so&&so.open&&live?' next':''}"><td>✓ ${c.n}${sub}</td><td class="n dsk">${km1(c.k)}</td><td class="n dsk">${pl}</td><td class="n"><b>${hms((c.pt-start)/1000)}</b></td><td class="n">${stopTxt(so,live)}</td><td class="n"><b class="${dcl(d)}">${sg(d)}</b></td></tr>`}
+    return `<tr class="${live&&c===nx?'next':''}"><td>${c.n}${sub}</td><td class="n dsk">${km1(c.k)}</td><td class="n dsk">${pl}</td><td class="n">${live||(started&&!(RACE.isTest&&!RACE.start))?cdp(start+c.p*1000):''}</td><td class="n mute">—</td><td class="n"></td></tr>`}).join('')
+    +(stAny?`<tr class="mute"><td>Общо на пунктове</td><td class="n dsk"></td><td class="n dsk"></td><td class="n"></td><td class="n"><b style="color:var(--ink)">${Math.round(stTot/60)} мин</b></td><td class="n"></td></tr>`:'');
   DONE=!live&&started&&TRACK.length>1&&kmNow>0.2;
   drawMap(j,cps,kmNow,live);if(DONE)drawRunProfile();else drawProfile(live?kmNow/scale:0,cps);if(live&&j.last&&j.last.lat)weather([j.last.lat,j.last.lng]);
 }
