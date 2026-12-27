@@ -65,6 +65,17 @@ let phone = readJ('phone.json', {});   // последното от телефо
 let core = readJ('core.json', {});   // последното от COROS: status, detail, start…
 let dirty = false;
 setInterval(() => { if (dirty) { dirty = false; writeJ('state.json', st); writeJ('core.json', core); } }, 5000);
+// 6 часа след края бягането отива в архива и страницата за зрителите се изчиства (по желание на Мишо, 27.12.2026)
+const KEEP_H = 6;
+function expireRun() {
+  if (!st || !st.s0) return;
+  const now = Date.now() / 1000, end = st.ended || st.lt || st.s0;
+  if (now - end < KEEP_H * 3600) return;
+  archiveCur(); cfg.arcUpTo = Math.max(cfg.arcUpTo || 0, st.s0); if (typeof saveCfg === 'function') saveCfg();
+  log('бягането изтече от страницата (6 ч след края)', new Date(st.s0 * 1000).toISOString());
+  st = fresh(); if (core && core.trip) core.old = true; dirty = true;
+}
+setInterval(() => { try { expireRun(); } catch (e) { log('expire', e.message); } }, 60000);
 
 // ── HTTP помощни ──
 function get(url, opt) {
@@ -225,6 +236,7 @@ async function poll() {
   c.trip = t.tripId;
   const s0 = c.detail && c.detail.startMs ? Math.floor(c.detail.startMs / 1000) : (st.trip === t.tripId ? st.s0 : 0);
   const phoneSess = st.covP.length && st.lt && Date.now() / 1000 - st.lt < 3 * 3600;
+  if (s0 && cfg.arcUpTo && s0 <= cfg.arcUpTo) { c.old = true; core = c; dirty = true; wasActive = false; return; }   // вече архивирано бягане – не се връща на страницата
   if (s0 && phoneSess && st.trip !== t.tripId && s0 < st.s0 - 3600) { c.old = true; core = c; dirty = true; wasActive = false; return; }   // старо бягане в COROS, а сега се следи от телефона
   if (s0) {
     if (st.trip !== t.tripId || st.s0 !== s0) {
@@ -495,6 +507,7 @@ function battRate(h, k) {
 }
 async function liveJson(q) {
   if (q.get('run')) return cfg.phoneId && q.get('id') === cfg.phoneId ? runJson(q.get('run')) : { ok: false, msg: 'Това бягане се вижда само от приложението.' };
+  try { expireRun(); } catch (e) {}
   const now = Math.round(Date.now() / 1000);
   const fromWatch = core.trip && core.trip === st.trip && !core.old;
   const res = Object.assign({ ok: true, now }, fromWatch ? core : {});
@@ -510,7 +523,7 @@ async function liveJson(q) {
   const since = +q.get('since') || 0; res.track = st.simp.filter(p => p[2] > since);
   delete res.trip; delete res.old;
   res.msgs = [];
-  const ps = Math.min(st.s0 || Infinity, Date.now() / 1000) - 12 * 3600; res.photos = photos.filter(x => x.t >= ps);
+  const ps = (st.s0 || 0) - 3600; res.photos = st.s0 ? photos.filter(x => x.t >= ps) : [];
   const race = q.get('race');
   if (race) {
     const c = await raceCfg(race); res.plan = c.plan || null; if (c.test) res.test = c.test; if (!since) res.route = c.route || null;
