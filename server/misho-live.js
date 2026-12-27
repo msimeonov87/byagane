@@ -246,7 +246,7 @@ async function poll() {
         const old = st.s0; st.trip = t.tripId; st.b = 0; st.rest = ''; st.start = t.startTimestamp || 0; st.s0 = s0; rebuild(st.raw);
         if (cfg.lastMailed === old) { cfg.lastMailed = s0; if (cfg.cur && cfg.cur.s0 === old) cfg.cur.s0 = s0; saveCfg(); }
         log('часовникът се присъедини към бягането от телефона', new Date(s0 * 1000).toISOString());
-      } else if (st.trip === t.tripId && st.s0 !== s0) { st.s0 = s0; rebuild(st.raw); }
+      } else if (st.trip === t.tripId && st.s0 !== s0) { const old = st.s0; st.s0 = s0; rebuild(st.raw); if (cfg.lastMailed === old) { cfg.lastMailed = s0; if (cfg.cur && cfg.cur.s0 === old) cfg.cur.s0 = s0; saveCfg(); } }   // уточнен час на старта – без второ известие
       else { st = newRun({ trip: t.tripId, s0, start: t.startTimestamp || 0 }); log('ново бягане', new Date(s0 * 1000).toISOString()); }
     }
     // слетият файл – само новите байтове
