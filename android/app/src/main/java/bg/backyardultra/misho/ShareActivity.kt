@@ -21,8 +21,9 @@ class ShareActivity : Activity() {
         Executors.newSingleThreadExecutor().execute {
             val msg = try {
                 val r = Net.req(Store.server(app) + "/loc/live?id=" + Uri.encode(Store.id(app)) + "&url=" + Uri.encode(url))
-                val j = JSONObject(r.second)
-                (if (j.optBoolean("ok")) "✅ " else "⚠ ") + j.optString("msg", "Готово")
+                if (r.first == 404) "⚠ Сървърът е стара версия – обнови го (curl командата)"
+                else if (r.first == 403) "⚠ Грешен идентификатор в приложението"
+                else { val j = JSONObject(r.second); (if (j.optBoolean("ok")) "✅ " else "⚠ ") + j.optString("msg", "Готово") }
             } catch (e: Exception) { "⚠ Няма връзка със сървъра" }
             Store.log(app, "Линк от COROS: $msg")
             android.os.Handler(android.os.Looper.getMainLooper()).post { Toast.makeText(app, msg, Toast.LENGTH_LONG).show() }
