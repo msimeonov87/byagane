@@ -336,6 +336,8 @@ async function notifyStart(s0) {
 const cfgCache = readJ('races.json', {});
 // състезания, зададени направо тук (/admin): име → { target 'ч:мм:сс', start 'гггг-мм-ддTчч:мм' или '', cps [{n,k}], km, route {len,enc} }
 let myRaces = readJ('myraces.json', {});
+// видове пунктове, избрани на картата от Мишо: състезание → { 'км': 'bag'|'ctl'|'food'|'water'|'med'|'top'|'fans' }
+let cpTypes = readJ('cptypes.json', {});
 const tsec = x => { const m = String(x || '').trim().match(/^(\d+):(\d{2})(?::(\d{2}))?$/); return m ? (+m[1]) * 3600 + (+m[2]) * 60 + (+(m[3] || 0)) : 0; };
 function saveRace(o) {
   const name = String(o.name || '').trim().slice(0, 60);
@@ -570,6 +572,7 @@ async function liveJson(q) {
   const race = q.get('race');
   if (race) {
     const c = await raceCfg(race); res.plan = c.plan || null; if (c.test) res.test = c.test; if (!since) res.route = c.route || null;
+    res.cpTypes = cpTypes[race] || {};
     // състезание от плана (без Ultrabalaton – неговите пунктове са в страницата): пунктовете от /admin, стартът – от часовника
     if (!c.test && c.plan && race !== 'Ultrabalaton') res.test = realTest(race, c.plan);
   }
@@ -734,6 +737,14 @@ http.createServer(async (req, res) => {
       return send(200, 'application/json; charset=utf-8', JSON.stringify(res));
     }
     if (u.pathname === '/api/races') { const td = today(); return send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, plan: (sheetList.races || []).filter(r => r.date >= td).map(r => ({ name: r.name, date: r.date })), mine: Object.keys(myRaces).map(n => ({ name: n, date: myRaces[n].date || '', km: myRaces[n].km, target: myRaces[n].target })) })); }
+    if (u.pathname === '/api/cptype') {   // вид на пункт (от картата в режим за редакция); само с идентификатора на телефона
+      if (!cfg.phoneId || q.get('id') !== cfg.phoneId) return send(403, 'application/json; charset=utf-8', '{"ok":false,"msg":"Само от приложението."}');
+      const race = String(q.get('race') || '').slice(0, 80), k = (+q.get('k')).toFixed(2), t = String(q.get('t') || '');
+      if (!race || !isFinite(+k)) return send(400, 'application/json; charset=utf-8', '{"ok":false}');
+      const m = cpTypes[race] || (cpTypes[race] = {});
+      if (['bag', 'ctl', 'food', 'water', 'med', 'top', 'fans'].includes(t)) m[k] = t; else delete m[k];
+      writeJ('cptypes.json', cpTypes); return send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, types: m }));
+    }
     if (u.pathname === '/api/coros-raw') {   // за проверка: какво точно праща COROS (подробности + началото на файла с точките); само с идентификатора на телефона
       if (!cfg.phoneId || q.get('id') !== cfg.phoneId) return send(403, 'text/plain; charset=utf-8', 'Само от приложението.');
       const out = { detail: readJ('coros-detail.json', null) };

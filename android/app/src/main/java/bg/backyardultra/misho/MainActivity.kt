@@ -83,6 +83,7 @@ class MainActivity : Activity() {
         root.addView(tv("Още", 16f, YEL, true).apply { setPadding(0, dp(26), 0, 0) })
         root.addView(btn("📚  Моите бягания (архив)") { if (Store.id(this).isEmpty()) toast("Първо въведи идентификатора") else startActivity(Intent(this, MapActivity::class.java).putExtra("url", Store.server(this) + "/runs?id=" + Uri.encode(Store.id(this)))) })
         root.addView(btn("🏁  Пробно състезание (трак, пунктове, време)") { startActivity(Intent(this, RaceActivity::class.java)) })
+        root.addView(btn("📍  Видове пунктове на картата") { pickCpRace() })
         diary = tv("", 12f, Color.parseColor("#B8B8B0")).apply { setPadding(0, dp(8), 0, 0); visibility = View.GONE; typeface = Typeface.MONOSPACE }
         root.addView(btn("📋  Дневник (грешки, пропуски, рестарти)") { diary.visibility = if (diary.visibility == View.GONE) View.VISIBLE else View.GONE; diary.text = Store.readLog(this, 60) })
         root.addView(diary)
@@ -247,4 +248,30 @@ class MainActivity : Activity() {
     }
 
     private fun toast(s: String) = android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show()
+
+    // избор на състезание → картата му в режим за редакция: докосваш пункт и избираш вид (drop bag, контролен, храна…)
+    private fun pickCpRace() {
+        if (Store.id(this).isEmpty()) { toast("Първо въведи идентификатора"); return }
+        io.execute {
+            val names = ArrayList<String>()
+            try {
+                val r = Net.req(Store.server(this) + "/api/races")
+                if (r.first == 200) {
+                    val j = org.json.JSONObject(r.second)
+                    j.optJSONArray("plan")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.optString("name")?.let { if (it.isNotEmpty() && it !in names) names.add(it) } }
+                    val m = j.opt("mine")
+                    if (m is org.json.JSONObject) m.keys().forEach { if (it !in names) names.add(it) }
+                    else if (m is org.json.JSONArray) for (i in 0 until m.length()) { val o = m.opt(i); val n = if (o is org.json.JSONObject) o.optString("name") else o.toString(); if (n.isNotEmpty() && n !in names) names.add(n) }
+                }
+            } catch (e: Exception) {}
+            ui.post {
+                if (names.isEmpty()) { toast("Няма състезания с маршрут"); return@post }
+                android.app.AlertDialog.Builder(this).setTitle("Пунктове за кое състезание?")
+                    .setItems(names.toTypedArray()) { _, i ->
+                        val url = Store.server(this) + "/?race=" + Uri.encode(names[i]) + "&edit=1&id=" + Uri.encode(Store.id(this))
+                        startActivity(Intent(this, MapActivity::class.java).putExtra("url", url))
+                    }.setNegativeButton("Отказ", null).show()
+            }
+        }
+    }
 }
