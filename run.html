@@ -195,21 +195,22 @@ function drawPhotos(P){if(!map)return;const ids=P.map(x=>x.id).join(',');if(ids=
   phLayer=L.layerGroup(P.map(x=>L.marker([x.lat,x.lng],{icon:L.divIcon({className:'ph',html:'📷',iconSize:[22,22],iconAnchor:[11,11]})}).bindPopup(`<div class="phpop"><a href="/photo/${x.id}.jpg" target="_blank"><img src="/photo/${x.id}.jpg" alt=""></a>${x.c?'<div style="margin-top:4px">'+esc(x.c)+'</div>':''}<div class="mute" style="font-size:12px">${fmtD(x.t*1000)}${x.k!=null?' · км '+km1(x.k):''}</div></div>`,{maxWidth:260}))).addTo(map)}
 // ── съобщения от следящите ──
 let SPK='',SPR=[],SPB=1e9,SPN=0,SPM=[],SPT0=0,SPST=0.25,ELS=null;
-const ELC=new Map(),SPE={};let ELB=false;
+const ELC=new Map(),SPE={};let ELB=false,ELERR='',ELAT=0,SPBND=[];
 const ek=p=>p[0].toFixed(5)+','+p[1].toFixed(5);
 async function eleFill(pts){const need=[...new Set(pts.map(ek))].filter(x=>!ELC.has(x));
   for(let i=0;i<need.length;i+=100){const ch=need.slice(i,i+100).map(x=>x.split(','));
     const r=await (await fetch('https://api.open-meteo.com/v1/elevation?latitude='+ch.map(p=>p[0]).join(',')+'&longitude='+ch.map(p=>p[1]).join(','))).json();
-    if(!r||!r.elevation)throw new Error('elev');ch.forEach((p,k)=>ELC.set(p.join(','),r.elevation[k]))}}
+    if(!r||!r.elevation)throw new Error((r&&r.reason)||'няма отговор');ch.forEach((p,k)=>ELC.set(p.join(','),r.elevation[k]))}}
 // точки по следата на всеки ~40 м (с времето им)
 function eleSamples(){const S=[];let acc=0;for(let i=0;i<TRACK.length;i++){const p=TRACK[i];if(!i){S.push(p);continue}acc+=hav(TRACK[i-1],p);if(acc>=40){S.push(p);acc=0}}
   const L=TRACK[TRACK.length-1];if(S.length&&S[S.length-1]!==L)S.push(L);return S}
 function updn(es){let up=0,dn=0,ref=es[0];for(const e of es){if(e-ref>=2){up+=e-ref;ref=e}else if(ref-e>=2){dn+=ref-e;ref=e}}return [Math.round(up),Math.round(dn)]}
-async function splitEle(bounds){if(ELB||!TRACK.length)return;const todo=bounds.filter(b=>!SPE[b.i]);if(!todo.length)return;ELB=true;
+async function splitEle(bounds){if(bounds)SPBND=bounds;if(ELB||!TRACK.length)return;const todo=SPBND.filter(b=>!SPE[b.i]);if(!todo.length)return;ELB=true;ELAT=Date.now();
   try{const S=eleSamples();await eleFill(S);ELS=S;
     for(const b of todo){const seg=S.filter(p=>p[2]>=b.a&&p[2]<=b.b);const before=[...S].reverse().find(p=>p[2]<b.a);if(before)seg.unshift(before);
       if(seg.length<2)continue;SPE[b.i]=updn(seg.map(p=>ELC.get(ek(p))))}
-    splitsRender()}catch(e){}finally{ELB=false}}
+    ELERR='';splitsRender()}catch(e){ELERR=String(e&&e.message||e);splitsRender()}finally{ELB=false}}
+setInterval(()=>{if(!ELB&&SPBND.some(b=>!SPE[b.i])&&Date.now()-ELAT>30e3)splitEle()},10e3);
 function kmAtT(t){const M=SPM;if(t<=SPT0)return 0;let i=M.findIndex(x=>x>=t);if(i<0)return M.length*SPST;const a=i?M[i-1]:SPT0;return (i+(t-a)/Math.max(1,M[i]-a))*SPST}
 function paceChart(){if(SPR.length<2)return '';const W=640,H=170,pl=40,pr=40,pt=10,pb=22,iw=W-pl-pr,ih=H-pt-pb,n=SPN;
   const ps=SPR.map(r=>r[1]),med=[...ps].sort((a,b)=>a-b)[ps.length>>1],pMax=Math.min(Math.max(...ps),med*1.6),pMin=Math.min(...ps);
@@ -226,7 +227,7 @@ function splitsRender(){const el=document.getElementById('splits');if(!el)return
   const f=v=>v==null?'<span class="mute">…</span>':v;
   const rows=SPR.map(([i,d,c])=>{const e=SPE[i];return `<tr${d===SPB?' style="font-weight:600"':''}><td>${i}</td><td class="n">${pfmt(d)}</td><td class="n">${e?'+'+e[0]:f()}</td><td class="n">${e?'−'+e[1]:f()}</td><td class="n">${hms(c)}</td></tr>`}).join('');
   const tu=SPR.reduce((a,[i])=>a+(SPE[i]?SPE[i][0]:0),0),td=SPR.reduce((a,[i])=>a+(SPE[i]?SPE[i][1]:0),0);
-  el.innerHTML=`<details class="card"${open?' open':''}><summary style="cursor:pointer"><b>По километри</b> <span class="mute">· ${SPN} км · най-бърз ${pfmt(SPB)} мин/км${tu||td?` · D+ ${tu} м / D− ${td} м`:''}</span></summary><table style="margin-top:6px"><tr class="mute"><td>Км</td><td class="n">Пейс (мин/км)</td><td class="n">D+ (м)</td><td class="n">D− (м)</td><td class="n">Време от старта</td></tr>${rows}</table>${paceChart()}<p class="mute" style="margin:6px 0 0">Пейсът е по GPS следата. D+ и D− са по релефната карта (Copernicus) за всеки км от следата.</p></details>`}
+  el.innerHTML=`<details class="card"${open?' open':''}><summary style="cursor:pointer"><b>По километри</b> <span class="mute">· ${SPN} км · най-бърз ${pfmt(SPB)} мин/км${tu||td?` · D+ ${tu} м / D− ${td} м`:''}</span></summary><table style="margin-top:6px"><tr class="mute"><td>Км</td><td class="n">Пейс (мин/км)</td><td class="n">D+ (м)</td><td class="n">D− (м)</td><td class="n">Време от старта</td></tr>${rows}</table>${paceChart()}<p class="mute" style="margin:6px 0 0">Пейсът е по GPS следата. D+ и D− са по релефната карта (Copernicus) за всеки км от следата.${ELERR?' <span class="late">Височините не се заредиха ('+esc(ELERR)+') – опитвам пак.</span>':''}</p></details>`}
 // ── по километри: време, пейс, D+ и D− на всеки км (от отметките на сървъра на всеки 0,25 км) ──
 function drawSplits(j){const el=document.getElementById('splits');if(!el||DEMO)return;const st=j.step||0.25,M=j.marks||[],per=Math.round(1/st);
   const t0=j.detail&&j.detail.startMs?j.detail.startMs/1000:(TRACK.length?TRACK[0][2]:null);if(!t0||M.length<per){el.innerHTML='';return}
