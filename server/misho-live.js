@@ -233,6 +233,8 @@ async function poll() {
     } catch (e) {}
   }
   if (!c.detail && core.detail && core.trip === t.tripId) c.detail = core.detail;
+  // таймерът на часовника (sec) спира при пауза: пазим кога се е променил за последно, за да спира и часовникът на страницата
+  if (c.detail && c.detail.sec != null) c.secAt = core.trip === t.tripId && core.detail && core.detail.sec === c.detail.sec && core.secAt ? core.secAt : Date.now();
   c.trip = t.tripId;
   // часът на старта: от подробностите на COROS, а ако още ги няма – от самия live track (идва веднага при старта), за да тръгне известието без чакане
   const tsS = (v) => { v = +v || 0; return v > 1e12 ? Math.floor(v / 1000) : v > 1e9 ? Math.floor(v) : 0; };
