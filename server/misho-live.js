@@ -229,7 +229,7 @@ async function poll() {
     try {
       const r = await get(t.sportDetailFileUrl);
       if (r.code === 200) { const d = JSON.parse(r.body.toString('utf8')), x = d.datas || {}; if (!lastDetailSave || Date.now() - lastDetailSave > 600000) { lastDetailSave = Date.now(); writeJ('coros-detail.json', d); }   // за проверка какво още праща COROS (напр. батерия)
-        c.detail = { km: x['6'] != null ? +x['6'] / 100000 : null, sec: x['2'] != null ? Math.round(+x['2'] / 1000) : null, startMs: +d.start_time || null, status: d.sport_status || null }; }
+        c.detail = { km: x['6'] != null ? +x['6'] / 100000 : null, sec: x['2'] != null ? Math.round(+x['2'] / 1000) : null, startMs: +d.start_time || null, status: d.sport_status || null, pauses: Array.isArray(d.sport_pause_list) ? d.sport_pause_list : undefined }; }
     } catch (e) {}
   }
   if (!c.detail && core.detail && core.trip === t.tripId) c.detail = core.detail;
@@ -238,7 +238,7 @@ async function poll() {
   c.trip = t.tripId;
   // часът на старта: от подробностите на COROS, а ако още ги няма – от самия live track (идва веднага при старта), за да тръгне известието без чакане
   const tsS = (v) => { v = +v || 0; return v > 1e12 ? Math.floor(v / 1000) : v > 1e9 ? Math.floor(v) : 0; };
-  const s0 = c.detail && c.detail.startMs ? Math.floor(c.detail.startMs / 1000) : (st.trip === t.tripId && st.s0 ? st.s0 : (t.status === 1 ? tsS(t.startTimestamp) : 0));
+  const s0 = c.detail && c.detail.startMs ? Math.floor(c.detail.startMs / 1000) : (st.trip === t.tripId && st.s0 ? st.s0 : 0);
   const phoneSess = st.covP.length && st.lt && Date.now() / 1000 - st.lt < 3 * 3600;
   if (s0 && cfg.arcUpTo && s0 <= cfg.arcUpTo) { c.old = true; core = c; dirty = true; wasActive = false; return; }   // вече архивирано бягане – не се връща на страницата
   if (s0 && phoneSess && st.trip !== t.tripId && s0 < st.s0 - 3600) { c.old = true; core = c; dirty = true; wasActive = false; return; }   // старо бягане в COROS, а сега се следи от телефона
