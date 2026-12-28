@@ -502,7 +502,7 @@ async function analyzeLocal(x){
   if(rr&&/🔴/.test(rr[9])){ev.push('сутринта беше 🔴');fatigue+=2}else if(rr&&/🟡/.test(rr[9])){ev.push('сутринта беше 🟡');fatigue++}
   L.push('Оценка: '+(ev.length?ev.join('; '):'няма достатъчно данни')+'.');
   let TF=[];try{const T=await techData(main.id,main.st,(main.t1&&main.t0)?main.t1-main.t0:0,man.filter(l=>l.mode===2&&l.time>45));TF=techFlags(T,w,structured)}catch(_){}
-  if(TF.length){L.push('Техника: '+TF.join('; ')+'. Когато се умориш – скъси крачката и дръж каданса около 168–170.');fatigue++}
+  if(TF.length){L.push('Техника: '+TF.join('; ')+'. Когато се умориш – скъси крачката и дръж каданса около 168–170 (само предложение – планът не се променя).')}
   // 4) Препоръка за следващата
   const nx=nextRun(x);let rec='';
   if(!nx)rec='почивка.';else{
