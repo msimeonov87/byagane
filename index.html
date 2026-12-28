@@ -400,6 +400,29 @@ async function runWeather(r,d){
   if(w.t>18){pen+=(w.t-15)*1.5;why.push('топло')}
   w.pen=Math.round(pen);w.why=why;return w;
 }
+async function techData(id,st,durSec,reps){
+  const J=p=>typeof p==='string'?JSON.parse(p):(p&&p.text?JSON.parse(p.text):p);
+  const lap=p=>{try{return ((J(p)||{}).laps||[])[0]||null}catch(_){return null}};
+  const T={reps:(reps||[]).filter(l=>l.avgCadence)};
+  if(durSec>=2400){const W=Math.min(2400,Math.max(600,Math.round(durSec/4))),s0=Math.min(600,Math.round(durSec/10)),cc={cache:{staleTime:3e5,gcTime:3e5}};
+    try{const [a,b]=await Promise.all([call(CO,'queryCustomActivityLapData',{labelId:id,sportType:st,startOffsetSeconds:s0,endOffsetSeconds:s0+W},cc),call(CO,'queryCustomActivityLapData',{labelId:id,sportType:st,lastSeconds:W},cc)]);T.e=lap(a);T.l=lap(b);T.min=Math.round(W/60)}catch(_){}}
+  return T;
+}
+function techFlags(T,whole,structured){
+  const f=[],e=T.e,l=T.l;
+  if(!structured&&e&&l&&e.avgCadence&&l.avgCadence){
+    const dc=e.avgCadence-l.avgCadence,dp=(l.avgPace||0)-(e.avgPace||0),dh=(e.strideHeight||0)-(l.strideHeight||0),dw=e.avgPower&&l.avgPower?(e.avgPower-l.avgPower)/e.avgPower*100:0;
+    if(dc>=6&&(dh>=6||dw>=6))f.push('в последните '+T.min+' мин кадансът пада от '+e.avgCadence+' на '+l.avgCadence+', а подскокът и мощността намаляват – „сядаш“ в бягането от умора');
+    else if(dc>=6&&dp<40)f.push('в последните '+T.min+' мин кадансът пада от '+e.avgCadence+' на '+l.avgCadence+' при почти същото темпо – по-тежки и по-дълги стъпки');
+    if(e.groundTime>150&&l.groundTime>150&&l.groundTime-e.groundTime>=15)f.push('контактът със земята се удължава от '+e.groundTime+' на '+l.groundTime+' мс към края');
+    if(e.groundBalance&&l.groundBalance&&Math.abs(l.groundBalance-e.groundBalance)>=1.5)f.push('балансът ляво/дясно се мести от '+e.groundBalance+'% на '+l.groundBalance+'% към края – единият крак поема повече (провери за болка)');
+  }
+  if(structured&&T.reps.length>=3){const a=T.reps[0],b=T.reps[T.reps.length-1];
+    if(a.avgCadence-b.avgCadence>=5)f.push('кадансът в последното повторение е '+b.avgCadence+' срещу '+a.avgCadence+' в първото – техниката се уморява');
+    if(a.groundTime>150&&b.groundTime>150&&b.groundTime-a.groundTime>=15)f.push('контактът в последното повторение е '+b.groundTime+' мс срещу '+a.groundTime+' в първото')}
+  const gb=whole&&whole.groundBalance;if(gb&&(gb<48.5||gb>51.5))f.push('балансът ляво/дясно е '+String(gb).replace('.',',')+'% – асиметрия над 1,5% (ако има болка или скованост, обърни внимание)');
+  return f;
+}
 async function analyzeLocal(x){
   const R=await corosRun(x.date);
   if(!R)throw{message:'В COROS още няма бягане за '+dmy(x.date)+'. Изчакай часовникът да се синхронизира и пробвай пак.'};
@@ -478,6 +501,8 @@ async function analyzeLocal(x){
   const rr=recov?recov.slice(1).find(r=>pd(r[0])&&+pd(r[0])===+x.date):null;
   if(rr&&/🔴/.test(rr[9])){ev.push('сутринта беше 🔴');fatigue+=2}else if(rr&&/🟡/.test(rr[9])){ev.push('сутринта беше 🟡');fatigue++}
   L.push('Оценка: '+(ev.length?ev.join('; '):'няма достатъчно данни')+'.');
+  let TF=[];try{const T=await techData(main.id,main.st,(main.t1&&main.t0)?main.t1-main.t0:0,man.filter(l=>l.mode===2&&l.time>45));TF=techFlags(T,w,structured)}catch(_){}
+  if(TF.length){L.push('Техника: '+TF.join('; ')+'. Когато се умориш – скъси крачката и дръж каданса около 168–170.');fatigue++}
   // 4) Препоръка за следващата
   const nx=nextRun(x);let rec='';
   if(!nx)rec='почивка.';else{
