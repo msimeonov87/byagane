@@ -216,20 +216,20 @@ function renderShare(){const cv=document.getElementById('shcv');if(!cv||!SHARE)r
   const bx=90,by=110,bw=W-180,bh=H*0.52;let sc=Math.min(bw/Math.max(1e-9,x1-x0),bh/Math.max(1e-9,y1-y0));sc=Math.min(sc,256*Math.pow(2,17));
   const ox=bx+(bw-(x1-x0)*sc)/2,oy=by+(bh-(y1-y0)*sc)/2,X=x=>ox+(x-x0)*sc,Y=y=>oy+(y-y0)*sc;
   if(SHPHOTO){const r=Math.max(W/SHPHOTO.width,H/SHPHOTO.height),w=SHPHOTO.width*r,h=SHPHOTO.height*r;g.drawImage(SHPHOTO,(W-w)/2,(H-h)/2,w,h)}
-  else{ // карта отзад (OpenStreetMap, потъмнена)
+  else{ // карта отзад (OpenStreetMap, цветна)
     const z=Math.max(1,Math.min(19,Math.round(Math.log2(sc)))),n=Math.pow(2,z),ts=256/n*sc,hasF='filter' in g;
     const tx0=Math.floor((x0+(0-ox)/sc)/256*n),tx1=Math.floor((x0+(W-ox)/sc)/256*n),ty0=Math.floor((y0+(0-oy)/sc)/256*n),ty1=Math.floor((y0+(H-oy)/sc)/256*n);
-    if(hasF)g.filter='grayscale(1) brightness(.5) contrast(3)';
+    if(hasF)g.filter='brightness(.85) saturate(1.15)';
     for(let tx=tx0;tx<=tx1;tx++)for(let ty=ty0;ty<=ty1;ty++){if(ty<0||ty>=n)continue;const xx=((tx%n)+n)%n;
       const t=shTile('https://tile.openstreetmap.org/'+z+'/'+xx+'/'+ty+'.png');
       if(t.ok)g.drawImage(t,X(tx*256/n),Y(ty*256/n),ts+1,ts+1)}
     if(hasF)g.filter='none';
-    g.fillStyle=hasF?'rgba(20,22,26,.45)':'rgba(20,22,26,.6)';g.fillRect(0,0,W,H);
+    g.fillStyle='rgba(20,22,26,.12)';g.fillRect(0,0,W,H);
     g.fillStyle='rgba(255,255,255,.45)';g.font='20px system-ui,sans-serif';g.textAlign='right';g.fillText('© OpenStreetMap',W-24,H-20);g.textAlign='left'}
   const gr=g.createLinearGradient(0,H*0.5,0,H);gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(0,0,0,.85)');g.fillStyle=gr;g.fillRect(0,0,W,H);
   if(SHPHOTO){g.fillStyle='rgba(0,0,0,.25)';g.fillRect(0,0,W,H)}
   const path=()=>{g.beginPath();XY.forEach(([x,y],i)=>{i?g.lineTo(X(x),Y(y)):g.moveTo(X(x),Y(y))})};
-  g.lineJoin=g.lineCap='round';path();g.strokeStyle='rgba(0,0,0,.6)';g.lineWidth=20;g.stroke();path();g.strokeStyle='#ffd60a';g.lineWidth=11;g.stroke();
+  g.lineJoin=g.lineCap='round';path();g.strokeStyle='rgba(0,0,0,.85)';g.lineWidth=21;g.stroke();path();g.strokeStyle='#ffd60a';g.lineWidth=11;g.stroke();
   const [sx,sy]=XY[0],[ex,ey]=XY[XY.length-1];g.fillStyle='#fff';g.beginPath();g.arc(X(sx),Y(sy),13,0,7);g.fill();g.fillStyle='#ffd60a';g.strokeStyle='#000';g.lineWidth=5;g.beginPath();g.arc(X(ex),Y(ey),15,0,7);g.fill();g.stroke();
   // текстът
   const F='system-ui,-apple-system,Segoe UI,Roboto,sans-serif';g.fillStyle='#fff';g.textBaseline='alphabetic';
