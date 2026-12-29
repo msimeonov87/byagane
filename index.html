@@ -1261,7 +1261,7 @@ function renderSheet(){
     body=`<div class="list">${blk.join('')}</div>`;
   }
   const rT=isRace&&raceTab==='data';
-  view.innerHTML=`${rT?`<h2>${esc(sheetSel)} · ден на старта</h2>${raceTabsHtml(raceTabsArr('',1,1,1),'data')}`:`<h2>Цялата таблица</h2><label>Лист<select id="shsel">${sheetList.map(t=>`<option ${t===sheetSel?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`}
+  view.innerHTML=`${rT?`<h2>${esc(sheetSel)} · ден на старта</h2>${raceTabsHtml(raceTabsArr('',1,1,1),'data')}`:`<h2>Цялата таблица</h2>${window.__GAS__?'<div class="acts"><button id="tglink">🤖 Свържи бота в Telegram</button></div>':''}<label>Лист<select id="shsel">${sheetList.map(t=>`<option ${t===sheetSel?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`}
   <div class="sheetbar"><span><span class="sw"></span> за попълване</span><span>· натисни клетка, за да я смениш · сивите са формули</span></div>
   <div id="shv" style="margin-top:12px">${body}</div>${cellEd?cellEditor():''}`;
 }
@@ -1397,6 +1397,10 @@ view.addEventListener('click',async e=>{
   else if(b.id==='next'){const w=new Date(weekStart);w.setDate(w.getDate()+7);goWeek(w)}
   else if(b.id==='todayb'){goWeek(monday(today))}
   else if(b.dataset.an){const x=plan.find(p=>p.row===+b.dataset.an);if(x&&!anBusy[x.row])analyzeDay(x)}
+  else if(b.id==='tglink'){b.disabled=true;b.textContent='Отварям Telegram…';
+    fetch('https://misho.backyard-ultra.bg/api/tgbot').then(r=>r.json()).then(j=>{let k='';try{k=localStorage.getItem('byagane_t')||''}catch(e){}
+      if(!j.user||!/^[0-9a-f]{32}$/.test(k)){b.textContent='Ботът не отговаря – опитай пак';b.disabled=false;return}
+      location.href='https://t.me/'+j.user+'?start=k'+k;b.textContent='🤖 Свържи бота в Telegram';b.disabled=false}).catch(()=>{b.textContent='Няма връзка със сървъра';b.disabled=false})}
   else if(b.id==='howami'){b.disabled=true;b.textContent='Взимам от COROS…';recMsg='';
     try{await howAmI();const r=recToday();recMsg='Записано във „Възстановяване“.'}
     catch(err){recMsg='✗ '+(err&&err.code==='nodata'?'COROS още няма данни за съня от тази нощ – синхронизирай часовника и опитай пак.':errText(err,err&&err.server==='Google Sheets'?GS:CO))}

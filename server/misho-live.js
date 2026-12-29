@@ -105,18 +105,35 @@ let tgOff = 0;
 async function tgCmd(m) {
   const t = String(m.text || '').trim(), chat = String(m.chat && m.chat.id || '');
   if (/^\/start\b/.test(t)) {
-    if (t.split(/\s+/)[1] === cfg.tgCode) { cfg.tgChat = chat; cfg.tgClaps = true; saveCfg(); return tg('sendMessage', { chat_id: chat, text: '✅ Готово! Аплодисментите от страницата на живо ще идват тук.\n/off – спира ги · /on – пуска ги · /status – как върви бягането' }); }
+    const arg = t.split(/\s+/)[1] || '';
+    if (/^k[0-9a-f]{32}$/.test(arg) && chat === cfg.tgChat) { cfg.appKey = arg.slice(1); saveCfg(); try { await app('Google Sheets', 'get_values', { spreadsheetId: '1My7A5ugH3J1LOmPdgr-ia2yBOGgw7w6nhR_ZCuBLUR0', range: 'План!A5' }); return tgSay('✅ Ботът е свързан с таблицата. Всяка сутрин в 5:30 – „Как съм“ и тренировката, в 16:00 – силовата/велото. /help – командите.'); } catch (e) { return tgSay('⚠ Ключът е записан, но таблицата не отговаря: ' + e.message); } }
+    if (arg === cfg.tgCrewCode && chat !== cfg.tgChat) { const nm = ((m.from && (m.from.first_name || '') + ' ' + (m.from.last_name || '')) || 'Екип').trim() || 'Екип'; cfg.tgCrew[chat] = nm; saveCfg(); tgSay('👥 ' + nm + ' се включи в екипа.'); return tg('sendMessage', { chat_id: chat, text: '✅ Включен си в екипа на Мишо. В състезание ще получаваш старта, всеки пункт с очаквано време до следващия, финала и тревогите (ако спре или излезе от трасето).\n/status – къде е сега · /stop – спира известията' }); }
+    if (arg === cfg.tgCode) { cfg.tgChat = chat; cfg.tgClaps = true; saveCfg(); return tg('sendMessage', { chat_id: chat, text: '✅ Готово! Аплодисментите от страницата на живо ще идват тук.\n/off – спира ги · /on – пуска ги · /status – как върви бягането' }); }
     return tg('sendMessage', { chat_id: chat, text: 'Това е личен бот. Напиши /start и кода от администрацията.' });
   }
-  if (chat !== cfg.tgChat) return;
+  if (chat !== cfg.tgChat) {
+    if (cfg.tgCrew && cfg.tgCrew[chat]) {
+      if (t === '/stop') { delete cfg.tgCrew[chat]; saveCfg(); tgSay('👥 ' + (m.from && m.from.first_name || 'Някой') + ' излезе от екипа.'); return tg('sendMessage', { chat_id: chat, text: 'Готово – вече няма да получаваш известия.' }); }
+      if (/^\/status/.test(t)) { const r = activeRace(), o = await raceStatus(r).catch(() => null); const now = Date.now() / 1000;
+        return tg('sendMessage', { chat_id: chat, text: o && o.live ? `Мишо: км ${String(o.km).replace('.', ',')} · ${hmsS(o.elapsed)}${o.next ? '\nСледващ: ' + o.next.n + ' след ' + String(o.next.left).replace('.', ',') + ' км, ~' + clk(now + o.next.eta) : ''}${o.finishEta && o.start ? '\nФинал ~' + clk(o.start + o.finishEta) : ''}\n${link()}` : 'В момента Мишо не бяга.\n' + link(), disable_web_page_preview: 'true' }); }
+    }
+    return;
+  }
+  if (/^\/(днес|today|dnes)\b/i.test(t) || /^\/днес/i.test(t)) return planDayMsg(0);
+  if (/^\/(tomorrow|utre)\b/i.test(t) || /^\/утре/i.test(t)) return planDayMsg(1);
+  if (/^\/(kaksam|howami)\b/i.test(t) || /^\/как ?съм/i.test(t)) return morning(true).catch(e => tgSay('⚠ ' + e.message));
+  if (t === '/crew' || t === '/ekip' || t === '/екип') { const L = Object.values(cfg.tgCrew || {}); return tgSay(`👥 Екип (${L.length}): ${L.join(', ') || 'няма'}\nЗа да се включи някой: да пише на бота „/start ${cfg.tgCrewCode}“. Получава старт, пунктове, финал и тревоги – само в състезание.\n/crewclear – маха всички`); }
+  if (t === '/crewclear') { cfg.tgCrew = {}; saveCfg(); return tgSay('👥 Екипът е изчистен.'); }
+  if (t === '/help' || t === '/помощ') return tgSay('/dnes – тренировката днес · /utre – утре · /kaksam – „Как съм“ сега · /status – бягането · /crew – екипът · /off, /on – аплодисментите\n(работи и на кирилица: /днес, /утре, /каксъм, /екип)');
   if (t === '/off') { cfg.tgClaps = false; saveCfg(); return tgSay('🔕 Аплодисментите са спрени. /on ги пуска пак.'); }
   if (t === '/on') { cfg.tgClaps = true; saveCfg(); return tgSay('🔔 Аплодисментите идват пак.'); }
   if (t === '/status') { const now = Date.now() / 1000; return tgSay(st.s0 && now - (st.lt || 0) < 3600 ? `Бягане: ${(st.cum / 1000).toFixed(1)} км · ${Math.round((now - st.s0) / 60)} мин · 👏 ${st.claps || 0}` : 'В момента няма бягане.'); }
 }
+async function planDayMsg(n) { try { tgSay(await dayText(addDays(sofia().date, n), n ? '📅 Утре' : '📅 Днес')); } catch (e) { tgSay(e.message === 'nokey' ? 'Ботът още няма връзка с таблицата – в приложението „Бягане“ → „Таблица“ натисни „🤖 Свържи бота“.' : '⚠ ' + e.message); } }
 async function tgLoop() {
   if (!TG) return;
   for (;;) {
-    try { const r = await tg('getUpdates', { offset: tgOff, timeout: 25 }, 40000); for (const u of (r && r.result) || []) { tgOff = u.update_id + 1; if (u.message) await tgCmd(u.message); } if (!r || !r.ok) await new Promise(z => setTimeout(z, 10000)); }
+    try { const r = await tg('getUpdates', { offset: tgOff, timeout: 25 }, 40000); for (const u of (r && r.result) || []) { tgOff = u.update_id + 1; if (u.message) await tgCmd(u.message).catch(e => log('tg', e.message)); if (u.callback_query && String(u.callback_query.from && u.callback_query.from.id) === String(cfg.tgChat) && /^f:/.test(u.callback_query.data || '')) await onFeel(u.callback_query); } if (!r || !r.ok) await new Promise(z => setTimeout(z, 10000)); }
     catch (e) { await new Promise(z => setTimeout(z, 10000)); }
   }
 }
@@ -128,6 +145,133 @@ setInterval(() => {
   const names = [...new Set(q.filter(Boolean))].slice(0, 6), rest = q.length - q.filter(Boolean).length;
   tgSay(`👏 ${q.length > 1 ? q.length + ' аплодисмента' : 'Аплодисмент'}${names.length ? ': ' + names.join(', ') + (rest ? ' и още ' + rest : '') : ''} · км ${(st.cum / 1000).toFixed(1)}`);
 }, 30000);
+
+// ── Telegram: сутрин „Как съм“ + тренировката, в 16:00 силовата/велото, резюме след бягане, екип в състезание ──
+// Таблицата и COROS се четат през приложението „Бягане“ (Apps Script) с ключа на приложението – Мишо го праща на бота
+// с бутона в приложението (Telegram „/start k…“); пази се само тук, в config.json.
+const APPGAS = 'https://script.google.com/macros/s/AKfycbxajGt7Iy4Ws7W6pElK-jzEUYXbKXRTtOIgLdbHj7TeRUAuaDqIFPGRna24x9Z0dbGp5w/exec';
+if (!cfg.tgCrewCode) { cfg.tgCrewCode = String(100000 + Math.floor(Math.random() * 900000)); saveCfg(); }
+if (!cfg.tgCrew || typeof cfg.tgCrew !== 'object') { cfg.tgCrew = {}; saveCfg(); }
+async function app(server, tool, input) {
+  if (!cfg.appKey) throw new Error('nokey');
+  const r = await fetch(APPGAS, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ t: cfg.appKey, server, tool, input: input || {} }), signal: AbortSignal.timeout(90000) });
+  const j = await r.json();
+  if (j && j.__error) throw new Error(j.code === 'unauthorized' ? 'ключът на приложението не важи' : (j.message || j.code || 'грешка'));
+  return j;
+}
+const ptxt = p => typeof p === 'string' ? p : (p && p.text) || (p && Array.isArray(p.content) ? p.content.map(c => c.text || '').join('\n') : JSON.stringify(p || ''));
+const pvals = p => (p && (p.values || (p.content && p.content.values))) || [];
+const sofia = (d) => { const s = (d || new Date()).toLocaleString('sv-SE', { timeZone: 'Europe/Sofia' }); return { date: s.slice(0, 10), hm: s.slice(11, 16) }; };
+const dmyS = iso => iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4);
+const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const planRow = iso => 5 + Math.round((Date.parse(iso + 'T12:00:00Z') - Date.parse('2026-11-23T12:00:00Z')) / 86400000);
+async function planDay(iso) {
+  const r = planRow(iso); if (r < 5 || r > 221) return null;
+  const v = pvals(await app('Google Sheets', 'get_values', { spreadsheetId: '1My7A5ugH3J1LOmPdgr-ia2yBOGgw7w6nhR_ZCuBLUR0', range: `План!A${r}:K${r}` }))[0] || [];
+  if (String(v[0] || '').trim() !== dmyS(iso)) return null;
+  return { D: String(v[3] || ''), E: String(v[4] || ''), F: String(v[5] || ''), G: String(v[6] || ''), K: String(v[10] || '') };
+}
+function splitE(E) {   // бягане | силова | вело
+  let run = E, gym = '', bike = '';
+  const v = run.search(/\n?Вечерта – /); if (v >= 0) { bike = run.slice(v).trim(); run = run.slice(0, v); }
+  const s = run.search(/ · (след бягането|по обяд): /); if (s >= 0) { gym = run.slice(s + 3).trim(); run = run.slice(0, s); }
+  else if (/^Почивка от бягане · /.test(run)) { gym = run.replace(/^Почивка от бягане · /, '').trim(); run = 'Почивка от бягане'; }
+  return { run: run.trim(), gym, bike };
+}
+async function dayText(iso, label) {
+  const p = await planDay(iso); if (!p) return label + ': няма ред в плана.';
+  const e = splitE(p.E), rest = /^Почивка/.test(p.D);
+  let t = `${label} (${dmyS(iso).slice(0, 5)}) – ${p.D}\n`;
+  if (!rest || e.run !== 'Почивка от бягане') t += `🏃 ${e.run}${p.F && p.F !== '—' ? '\nТемпо: ' + p.F : ''}${+String(p.G).replace(',', '.') > 0 ? ' · ' + p.G + ' км' : ''}\n`;
+  if (e.gym) t += `💪 ${e.gym}\n`; if (e.bike) t += `🚲 ${e.bike}\n`;
+  if (p.K) t += `ℹ️ ${p.K}`;
+  return t.trim();
+}
+const FEEL = [['😀 Свеж', 'свеж'], ['🙂 Нормално', 'нормално'], ['😐 Уморен', 'уморен'], ['🤒 Болен', 'болен']];
+async function howAmI() {   // като бутона „Как съм“ в приложението: сън, HRV и пулс от COROS → лист „Възстановяване“
+  const { date } = sofia(), d = date.replace(/-/g, '');
+  const [h, sl, rh] = await Promise.all([app('COROS', 'querySleepHrv', { startDate: d, endDate: d }).then(ptxt), app('COROS', 'querySleepOverview', { startDate: d, endDate: d }).then(ptxt), app('COROS', 'queryDailyHealthData', { metrics: 'heartRate', days: 30 }).then(ptxt)]);
+  const hrv = +(h.match(/HRV Avg:\s*(\d+)/) || [])[1] || null, rg = h.match(/Normal Range:\s*(\d+)\s*-\s*(\d+)/);
+  const sm = sl.match(/Main Sleep \(asleep\):\s*(\d+)h\s*(\d+)\s*min/), sc = +(sl.match(/Sleep Score:\s*(\d+)/) || [])[1] || null;
+  const rv = rh.split(/\n(?=--- \d{8} ---)/).map(b => { const m = b.match(/--- (\d{4})(\d\d)(\d\d) ---/), v = (b.match(/Test RHR:\s*(\d+)/) || [])[1]; return m && v ? { d: m[1] + '-' + m[2] + '-' + m[3], v: +v } : null; }).filter(Boolean);
+  const rT = (rv.find(x => x.d === date) || {}).v || null, avg = rv.length ? Math.round(rv.reduce((a, x) => a + x.v, 0) / rv.length) : null;
+  if (!hrv && !sm) return null;
+  const sleep = sm ? sm[1] + ':' + String(sm[2]).padStart(2, '0') : '';
+  const row = await recRow(date);
+  await app('Google Sheets', 'update_values', { spreadsheetId: '1My7A5ugH3J1LOmPdgr-ia2yBOGgw7w6nhR_ZCuBLUR0', range: `Възстановяване!A${row}:H${row}`, values: [[dmyS(date), sleep, sc ?? '', hrv ?? '', rg ? +rg[1] : '', rg ? +rg[2] : '', rT ?? '', avg ?? '']] });
+  const lo = rg ? +rg[1] : null, hi = rg ? +rg[2] : null;
+  const light = (hrv && lo && hrv < lo) || (rT && avg && rT >= avg + 5) || (sm && +sm[1] < 6) ? ((hrv && lo && hrv < lo) && (rT && avg && rT >= avg + 5) ? '🔴' : '🟡') : '🟢';
+  return `${light} Сън ${sleep || '—'}${sc ? ' (оценка ' + sc + ')' : ''} · HRV ${hrv || '—'}${lo ? ' (норма ' + lo + '–' + hi + ')' : ''} · пулс ${rT || '—'}${avg ? ' (30 дни ' + avg + ')' : ''}`;
+}
+async function recRow(date) {
+  const v = pvals(await app('Google Sheets', 'get_values', { spreadsheetId: '1My7A5ugH3J1LOmPdgr-ia2yBOGgw7w6nhR_ZCuBLUR0', range: 'Възстановяване!A4:A400' }));
+  let i = v.findIndex(x => String((x || [])[0] || '').trim() === dmyS(date));
+  if (i < 0) { i = v.findIndex(x => !String((x || [])[0] || '').trim()); if (i < 0) i = v.length; }
+  return i + 4;
+}
+async function morning(manual) {
+  if (!cfg.tgChat) return;
+  if (!cfg.appKey) return tgSay('Ботът още няма връзка с таблицата – в приложението „Бягане“ → „Таблица“ натисни „🤖 Свържи бота“.');
+  const { date } = sofia();
+  let how = null; try { how = await howAmI(); } catch (e) { how = '⚠ COROS/таблицата: ' + e.message; }
+  await tg('sendMessage', { chat_id: cfg.tgChat, text: (manual ? '' : 'Добро утро! ') + (how || 'COROS още няма данни за съня – синхронизирай часовника и напиши /kaksam.') + '\nКак се чувстваш?', reply_markup: JSON.stringify({ inline_keyboard: [FEEL.slice(0, 2).map(f => ({ text: f[0], callback_data: 'f:' + f[1] })), FEEL.slice(2).map(f => ({ text: f[0], callback_data: 'f:' + f[1] }))] }) }).catch(() => {});
+  if (!manual) { try { await tgSay(await dayText(date, '📅 Днес')); } catch (e) { tgSay('⚠ Не мога да прочета плана: ' + e.message); } }
+}
+async function afternoon() {
+  if (!cfg.tgChat || !cfg.appKey) return;
+  const p = await planDay(sofia().date); if (!p) return;
+  const e = splitE(p.E); if (!e.gym && !e.bike) return;
+  tgSay(('Следобед/вечер:\n' + (e.gym ? '💪 ' + e.gym + '\n' : '') + (e.bike ? '🚲 ' + e.bike : '')).trim());
+}
+async function onFeel(cb) {
+  const f = String(cb.data || '').slice(2), { date } = sofia();
+  try {
+    const row = await recRow(date), cur = pvals(await app('Google Sheets', 'get_values', { spreadsheetId: '1My7A5ugH3J1LOmPdgr-ia2yBOGgw7w6nhR_ZCuBLUR0', range: `Възстановяване!A${row}:K${row}` }))[0] || [];
+    const k = String(cur[10] || '').replace(/(^|\s·\s)Усещане: [^·]*/g, '').replace(/^\s·\s|\s·\s$/g, '').trim();
+    if (!cur[0]) await app('Google Sheets', 'update_values', { spreadsheetId: '1My7A5ugH3J1LOmPdgr-ia2yBOGgw7w6nhR_ZCuBLUR0', range: `Възстановяване!A${row}`, values: [[dmyS(date)]] });
+    await app('Google Sheets', 'update_values', { spreadsheetId: '1My7A5ugH3J1LOmPdgr-ia2yBOGgw7w6nhR_ZCuBLUR0', range: `Възстановяване!K${row}`, values: [[(k ? k + ' · ' : '') + 'Усещане: ' + f]] });
+    await tg('answerCallbackQuery', { callback_query_id: cb.id, text: 'Записано: ' + f });
+    if (cb.message) tg('editMessageReplyMarkup', { chat_id: cb.message.chat.id, message_id: cb.message.message_id, reply_markup: JSON.stringify({ inline_keyboard: [] }) }).catch(() => {});
+    if (f === 'болен' || f === 'уморен') tgSay(f === 'болен' ? '🤒 Почивай. Ако днес има тренировка, пиши на треньора в чата да я преправи.' : '😐 Днес го карай в долния край на темпата. Ако и утре си уморен – кажи в чата.');
+  } catch (e) { tg('answerCallbackQuery', { callback_query_id: cb.id, text: 'Грешка: ' + e.message }).catch(() => {}); }
+}
+// резюме след бягането (до Мишо)
+function runSummary() {
+  const end = st.ended || st.lt || Date.now() / 1000, sec = Math.max(0, end - st.s0), fw = core.trip && core.trip === st.trip && core.detail;
+  const kmG = st.cum / 1000, km = fw && core.detail.km ? +core.detail.km : kmG, mov = fw && core.detail.sec ? +core.detail.sec : sec;
+  const pc = s => Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0');
+  const sp = [], base = st.s0 - st.t0; let prev = base;
+  for (let k = 1; 4 * k - 1 < st.marks.length; k++) { const t = st.marks[4 * k - 1]; if (t == null) break; sp.push(pc(t - prev)); prev = t; }
+  return `🏁 Бягането приключи: ${km.toFixed(2).replace('.', ',')} км · ${hmsS(mov)}${km > 0.1 ? ' · средно ' + pc(mov / km) + '/км' : ''}` + (sp.length ? `\nПо км: ${sp.join(' · ')}` : '') + `\nКартата и картинката с резултата: ${SITE}/`;
+}
+// екипът: получава старта, пунктовете, финала и тревогите – само в състезание
+const crewSay = (text) => Promise.all(Object.keys(cfg.tgCrew || {}).map(c => tg('sendMessage', { chat_id: c, text, disable_web_page_preview: 'true' }).catch(() => {})));
+const clk = s => new Date(s * 1000).toLocaleTimeString('bg-BG', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Sofia' });
+async function crewCps() {
+  const race = activeRace(); if (!race || !st.s0 || !Object.keys(cfg.tgCrew || {}).length) return;
+  const now = Date.now() / 1000; if (now - (st.lt || 0) > 600) return;
+  if (st.cpRace !== race + st.s0) { st.cpRace = race + st.s0; st.cpDone = 0; dirty = true; }
+  const R = await raceInfo(race), o = await raceStatus(race), km = o.km || 0;
+  let i = st.cpDone || 0;
+  while (i < R.cps.length && R.cps[i][1] <= km && R.cps[i][0] !== 'Финал') {
+    const c = R.cps[i]; i++;
+    let t = `✅ Мишо мина ${c[0]} (км ${(+c[1]).toFixed(1).replace('.', ',')}) в ${clk(now)} · от старта ${hmsS(now - st.s0)}`;
+    if (o.delta != null) t += o.delta > 0 ? ` · ${Math.round(o.delta / 60)} мин след плана` : ` · ${Math.round(-o.delta / 60)} мин преди плана`;
+    if (o.next) t += `\nСледващ: ${o.next.n} след ${String(o.next.left).replace('.', ',')} км, ~${clk(now + o.next.eta)}`;
+    t += `\n${link()}`;
+    await crewSay(t);
+  }
+  if (i !== (st.cpDone || 0)) { st.cpDone = i; dirty = true; }
+}
+setInterval(() => crewCps().catch(e => log('crew', e.message)), 60000);
+// разписание: 5:30 сутрешното, 16:00 силовата/велото (само в прозорците, за да не дойдат късно след рестарт)
+setInterval(() => {
+  const { date, hm } = sofia();
+  if (hm >= '05:30' && hm < '10:00' && cfg.tgMorn !== date) { cfg.tgMorn = date; saveCfg(); morning().catch(e => log('tg утро', e.message)); }
+  if (hm >= '16:00' && hm < '19:00' && cfg.tgAft !== date) { cfg.tgAft = date; saveCfg(); afternoon().catch(e => log('tg 16ч', e.message)); }
+}, 60000);
+let tgUser = '';
+async function tgMe() { if (!tgUser && TG) { const r = await tg('getMe', {}).catch(() => null); tgUser = (r && r.result && r.result.username) || ''; } return tgUser; }
 
 // ── COROS ──
 function parsePts(txt) {
@@ -360,6 +504,7 @@ function activeRace() {
 function link() { const r = activeRace(); return r ? SITE + '/?race=' + encodeURIComponent(r) : SITE + '/'; }
 async function notifyStart(s0) {
   cfg.lastMailed = s0; cfg.cur = { s0, race: cfg.race || datedRace(new Date(s0 * 1000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Sofia' })) }; saveCfg();
+  if (cfg.cur.race) crewSay(`🚀 Мишо тръгна на „${cfg.cur.race}“ в ${clk(s0)}.\nНа живо: ${link()}\n/status – къде е сега`);
   if (!cfg.notify || !cfg.emails.length) return;
   const L = link(), when = new Date(s0 * 1000).toLocaleTimeString('bg-BG', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Sofia' });
   const what = cfg.cur.race ? 'тръгна на „' + cfg.cur.race + '“' : 'тръгна да бяга';
@@ -452,6 +597,7 @@ async function raceStatus(race) {
 // ── тревога: стои на място (само по време на състезание) и слаба батерия на телефона ──
 const gmap = (a, b) => 'https://www.google.com/maps?q=' + a.toFixed(5) + ',' + b.toFixed(5);
 async function alarmMail(subj, html, text) {
+  crewSay(subj + '\n' + text);
   if (!cfg.emails.length) return;
   try { await smtpSend(cfg.emails, subj, html, text); log('тревога:', subj); } catch (e) { log('имейл грешка', e.message); cfg.mailErr = e.message; saveCfg(); }
 }
@@ -461,6 +607,8 @@ async function raceKm(race) { if (!race) return 0; try { const c = await raceCfg
 async function notifyFinish(why) {
   if (!st.s0 || st.finMailed || cfg.lastMailed !== st.s0) return;
   st.finMailed = Date.now() / 1000; dirty = true;
+  try { tgSay(runSummary()); } catch (e) {}
+  { const race = (cfg.cur && cfg.cur.s0 === st.s0 && cfg.cur.race) || ''; if (race) { const end = st.ended || st.lt || Date.now() / 1000; crewSay(`🏁 Мишо финишира на „${race}“: ${(st.cum / 1000).toFixed(1).replace('.', ',')} км за ${hmsS(end - st.s0)} (в ${clk(end)})\n${link()}`); } }
   if (!cfg.notify || !cfg.emails.length) return;
   const end = st.ended || st.lt || Date.now() / 1000, sec = Math.max(0, end - st.s0), km = st.cum / 1000;
   const hms = x => { x = Math.round(x); return Math.floor(x / 3600) + ':' + String(Math.floor(x % 3600 / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
@@ -816,6 +964,7 @@ http.createServer(async (req, res) => {
       if (!cfg.phoneId || q.get('id') !== cfg.phoneId) return send(403, 'text/plain; charset=utf-8', 'Само от приложението.');
       return u.pathname === '/api/runs' ? send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, runs: runList() })) : send(200, 'text/html; charset=utf-8', runsHtml(q.get('id')));
     }
+    if (u.pathname === '/api/tgbot') return send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: !!TG, user: await tgMe(), linked: !!cfg.appKey }), { 'Access-Control-Allow-Origin': '*' });
     if (u.pathname === '/api/today') { const r = activeRace() || datedRace(); return send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, race: r || '', link: link() })); }
     if (u.pathname === '/api/msgs') return send(200, 'application/json', '{"ok":true,"msgs":[]}');
     if (false) { const sn = +q.get('since') || 0; return send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, msgs: msgs.filter(x => x.t >= sn).slice(-50) })); }
