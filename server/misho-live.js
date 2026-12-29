@@ -123,7 +123,8 @@ async function tgCmd(m) {
   if (/^\/(tomorrow|utre)\b/i.test(t) || /^\/утре/i.test(t)) return planDayMsg(1);
   if (/^\/(kaksam|howami)\b/i.test(t) || /^\/как ?съм/i.test(t)) return morning(true).catch(e => tgSay('⚠ ' + e.message));
   if (t === '/crew' || t === '/ekip' || t === '/екип') { const L = Object.values(cfg.tgCrew || {}), u = await tgMe();
-    await tgSay(`👥 Екип (${L.length}): ${L.join(', ') || 'още няма никой'}. Препрати им съобщението отдолу – натискат линка и после „Старт“. /crewclear – маха всички`);
+    const sent = await inviteMail();
+    await tgSay(`👥 Екип (${L.length}): ${L.join(', ') || 'още няма никой'}.\nПоканата отива автоматично по имейл до адресите за известия (в администрацията)${sent > 0 ? ' – току-що до ' + sent + ' нови' : ''}. Можеш и да препратиш съобщението отдолу. /crewclear – маха всички`);
     return tgSay(`Следи Мишо на състезанията в Telegram 🏃\nНатисни линка и после „Старт“:\nhttps://t.me/${u}?start=${cfg.tgCrewCode}\n\nЩе получаваш старта, всеки пункт, финала и ако нещо не е наред.`); }
   if (t === '/crewclear') { cfg.tgCrew = {}; saveCfg(); return tgSay('👥 Екипът е изчистен.'); }
   if (t === '/help' || t === '/помощ') return tgSay('/dnes – тренировката днес · /utre – утре · /kaksam – „Как съм“ сега · /status – бягането · /crew – екипът · /off, /on – аплодисментите\n(работи и на кирилица: /днес, /утре, /каксъм, /екип)');
@@ -273,6 +274,19 @@ setInterval(() => {
   if (hm >= '16:00' && hm < '19:00' && cfg.tgAft !== date) { cfg.tgAft = date; saveCfg(); afternoon().catch(e => log('tg 16ч', e.message)); }
 }, 60000);
 let tgUser = '';
+async function crewLink() { const u = await tgMe(); return u ? `https://t.me/${u}?start=${cfg.tgCrewCode}` : ''; }
+// поканата за Telegram отива по имейл автоматично до всеки нов адрес от списъка за известия (веднъж)
+async function inviteMail() {
+  const L = await crewLink(); if (!L || !cfg.emails.length) return 0;
+  cfg.tgInvited = cfg.tgInvited || []; const to = cfg.emails.filter(e => !cfg.tgInvited.includes(e)); if (!to.length) return 0;
+  try {
+    await smtpSend(to, 'Следи Мишо на състезанията в Telegram',
+      `<p>Здравей! Освен по имейл, можеш да следиш Мишо на състезанията и в <b>Telegram</b> – известие на телефона при старта, на всеки пункт (с очакваното време до следващия), при финала и ако нещо не е наред.</p><p><a href="${L}" style="font-size:18px;font-weight:bold">Отвори в Telegram →</a></p><p>Натисни линка от телефона и после „Старт“. Това е всичко.</p><p style="color:#777">${L}</p>`,
+      `Следи Мишо на състезанията в Telegram: натисни линка от телефона и после „Старт“.\n${L}\n`);
+    cfg.tgInvited.push(...to); saveCfg(); log('покана за Telegram до', to.length); return to.length;
+  } catch (e) { log('покана грешка', e.message); return -1; }
+}
+setTimeout(() => inviteMail().catch(() => {}), 20000);
 async function tgMe() { if (!tgUser && TG) { const r = await tg('getMe', {}).catch(() => null); tgUser = (r && r.result && r.result.username) || ''; } return tgUser; }
 
 // ── COROS ──
@@ -508,11 +522,11 @@ async function notifyStart(s0) {
   cfg.lastMailed = s0; cfg.cur = { s0, race: cfg.race || datedRace(new Date(s0 * 1000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Sofia' })) }; saveCfg();
   if (cfg.cur.race) crewSay(`🚀 Мишо тръгна на „${cfg.cur.race}“ в ${clk(s0)}.\nНа живо: ${link()}\n/status – къде е сега`);
   if (!cfg.notify || !cfg.emails.length) return;
-  const L = link(), when = new Date(s0 * 1000).toLocaleTimeString('bg-BG', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Sofia' });
+  const L = link(), cl = await crewLink().catch(() => ''), when = new Date(s0 * 1000).toLocaleTimeString('bg-BG', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Sofia' });
   const what = cfg.cur.race ? 'тръгна на „' + cfg.cur.race + '“' : 'тръгна да бяга';
   try {
     await smtpSend(cfg.emails, 'Мишо ' + what + ' – следи го на живо',
-      `<p>Мишо ${what} в ${when} ч.</p><p><a href="${L}" style="font-size:18px;font-weight:bold">Следи го на живо на картата →</a></p><p style="color:#777">${L}</p>`,
+      `<p>Мишо ${what} в ${when} ч.</p><p><a href="${L}" style="font-size:18px;font-weight:bold">Следи го на живо на картата →</a></p><p style="color:#777">${L}</p>${cfg.cur.race && cl ? `<p>Известия на всеки пункт в Telegram: <a href="${cl}">натисни тук и после „Старт“</a>.</p>` : ''}`,
       `Мишо ${what} в ${when} ч.\nСледи го на живо: ${L}\n`);
     log('имейл до', cfg.emails.length, 'адреса');
   } catch (e) { log('имейл грешка', e.message); cfg.mailErr = e.message; saveCfg(); }
@@ -1025,7 +1039,7 @@ http.createServer(async (req, res) => {
         if (f.get('a') === 'newid') cfg.phoneId = 'misho-' + crypto.randomBytes(5).toString('hex');
         const lv = String(f.get('live') || '').trim();
         if (lv && lv !== cfg.liveUrl) { try { cfg.liveUrl = await resolveCoros(lv); setTimeout(poll, 100); } catch (e) { msg = 'Грешка: ' + e.message; } }
-        delete cfg.mailErr; saveCfg();
+        delete cfg.mailErr; saveCfg(); inviteMail().catch(() => {});
         if (f.get('a') === 'test') { try { await smtpSend(cfg.emails, 'Пробен имейл – Мишо на живо', `<p>Така ще изглежда имейлът.</p><p><a href="${link()}">Следи го на живо →</a></p>`, 'Пробен имейл. ' + link()); msg = 'Запазено. Пробният имейл е изпратен до ' + cfg.emails.length + ' адреса.'; } catch (e) { msg = 'Грешка с имейла: ' + e.message; cfg.mailErr = e.message; saveCfg(); } }
         return send(200, 'text/html; charset=utf-8', adminHtml(msg, await planSection()), ck);
       }
