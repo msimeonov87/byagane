@@ -169,6 +169,23 @@ function watchTimer(j){const d=j&&j.detail;if(!d||d.sec==null||!j.secAt)return n
   const paused=open||age>150;
   const sec=d.sec+(paused?0:age);return {sec,paused,from:NOW()-sec*1000}}
 async function setCpType(k,t){try{const r=await (await fetch('/api/cptype?id='+encodeURIComponent(Q.get('id'))+'&race='+encodeURIComponent(Q.get('race')||'')+'&k='+k+'&t='+t)).json();if(r.ok){CPTYPES=r.types||{};if(map)map.closePopup();cpLayer&&(cpLayer._n='');load();cpToast(t?'Записано: '+CPT[t][1]:'Видът е махнат')}else cpToast(r.msg||'Не стана.')}catch(e){cpToast('Няма връзка със сървъра.')}}
+// ── известие при минат пункт (за всеки, който е отворил страницата) ──
+function cpPop(cps,start,nx,ratio){
+  const key='cpseen:'+(RACE.name||'')+':'+start,seen=new Set(JSON.parse((()=>{try{return localStorage.getItem(key)}catch(e){return null}})()||'null')||[]),first=!window._cpInit;window._cpInit=1;
+  const passed=cps.filter(c=>c.pt);let nw=passed.filter(c=>!seen.has(c.n+'|'+c.k));
+  if(first&&!seen.size){passed.forEach(c=>seen.add(c.n+'|'+c.k));nw=[]}   // при отваряне – само новите оттук нататък
+  nw.forEach(c=>{seen.add(c.n+'|'+c.k);const d=(c.pt-start)/1000-c.p;
+    const t=`Мишо мина ${c.n} (км ${km1(c.k)}) в ${fmtT(c.pt)}`,b=(c.p!=null?(d>0?Math.round(d/60)+' мин след плана':Math.round(-d/60)+' мин преди плана'):'')+(nx?` · следващ: ${nx.n} ~${fmtT(start+nx.p*ratio*1000)}`:'');
+    showCpPop('✅ '+t,b);
+    try{if('Notification' in window&&Notification.permission==='granted'&&document.visibilityState!=='visible')new Notification('✅ '+t,{body:b,icon:'/icon-192.png',tag:'cp'+c.k})}catch(e){}
+    try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}});
+  try{localStorage.setItem(key,JSON.stringify([...seen]))}catch(e){}
+  if('Notification' in window&&Notification.permission==='default'&&!document.getElementById('cpask')){const a=document.createElement('div');a.id='cpask';a.style.cssText='position:fixed;left:12px;right:12px;bottom:16px;background:#1d1d1b;color:#fff;padding:12px 14px;border-radius:12px;z-index:9998;font-size:15px;display:flex;gap:10px;align-items:center;box-shadow:0 6px 18px rgba(0,0,0,.35)';
+    a.innerHTML='<span style="flex:1">🔔 Известие, когато Мишо мине пункт?</span><button id="cpyes" style="background:#ffd60a;color:#000;border:0;border-radius:8px;padding:8px 12px;font-weight:700">Да</button><button id="cpno" style="background:none;color:#aaa;border:0;font-size:18px">✕</button>';
+    document.body.appendChild(a);document.getElementById('cpyes').onclick=()=>{Notification.requestPermission().finally(()=>a.remove())};document.getElementById('cpno').onclick=()=>a.remove()}
+}
+function showCpPop(t,b){let d=document.getElementById('cppop');if(!d){d=document.createElement('div');d.id='cppop';d.style.cssText='position:fixed;left:12px;right:12px;top:12px;background:#0f5132;color:#fff;padding:14px 16px;border-radius:12px;z-index:10000;font-size:16px;box-shadow:0 8px 24px rgba(0,0,0,.4);cursor:pointer';d.onclick=()=>d.style.display='none';document.body.appendChild(d)}
+  d.innerHTML='<b>'+t.replace(/</g,'&lt;')+'</b>'+(b?'<div style="opacity:.9;margin-top:4px;font-size:14px">'+b.replace(/</g,'&lt;')+'</div>':'');d.style.display='block';clearTimeout(d._t);d._t=setTimeout(()=>d.style.display='none',15000)}
 function cpToast(m){let d=document.getElementById('cptoast');if(!d){d=document.createElement('div');d.id='cptoast';d.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1d1d1b;color:#fff;padding:10px 16px;border-radius:10px;z-index:9999;font-size:14px';document.body.appendChild(d)}d.textContent=m;d.style.display='block';clearTimeout(d._t);d._t=setTimeout(()=>d.style.display='none',2500)}
 function drawCps(cps,sc){
     const cpType=c=>CPTYPES[(+c.k).toFixed(2)];
@@ -415,6 +432,7 @@ async function load(){
   const WTR=watchTimer(j),elapsed=WTR?WTR.sec:(tNow-start)/1000, pNow=planSec(plan,kmNow), ratio=live&&pNow>600?elapsed/pNow:1;ETA={kmNow,plan,ratio,elapsed,start,live,started};
   const cps=RACE.cps.map(([n,k])=>{const tk=k*scale,p=planSec(plan,tk);const pt=(live||(started&&kmNow>0.2))&&kmNow>=tk?passAt(j,tk/f):null;return{n,k,tk,p,pt}});
   const nx=cps.find(c=>!c.pt), lastCp=[...cps].reverse().find(c=>c.pt);
+  if(live)try{cpPop(cps,start,nx,ratio)}catch(e){}
   // горна карта
   let h='';
   if(RACE.isTest&&!RACE.start&&!live&&!(kmNow>0.2&&TRACK.length>1)){h=`<div class="mute">${RACE.isReal?'Състезание':'Пробно състезание'}</div><div class="big">Стартът е, когато Мишо пусне часовника</div><div class="mute">${RACE.isReal?'по план':'цел'} ${plan&&plan.total?hms(plan.total):'—'} за ${km1(RACE.trackKm||0)} км</div>`}
