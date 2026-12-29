@@ -107,28 +107,15 @@ async function tgCmd(m) {
   if (/^\/start\b/.test(t)) {
     const arg = t.split(/\s+/)[1] || '';
     if (/^k[0-9a-f]{32}$/.test(arg) && chat === cfg.tgChat) { cfg.appKey = arg.slice(1); saveCfg(); try { await app('Google Sheets', 'get_values', { spreadsheetId: '1My7A5ugH3J1LOmPdgr-ia2yBOGgw7w6nhR_ZCuBLUR0', range: 'План!A5' }); return tgSay('✅ Ботът е свързан с таблицата. Всяка сутрин в 5:30 – „Как съм“ и тренировката, в 16:00 – силовата/велото. /help – командите.'); } catch (e) { return tgSay('⚠ Ключът е записан, но таблицата не отговаря: ' + e.message); } }
-    if (arg === cfg.tgCrewCode && chat !== cfg.tgChat) { const nm = ((m.from && (m.from.first_name || '') + ' ' + (m.from.last_name || '')) || 'Екип').trim() || 'Екип'; cfg.tgCrew[chat] = nm; saveCfg(); tgSay('👥 ' + nm + ' се включи в екипа.'); return tg('sendMessage', { chat_id: chat, text: '✅ Включен си в екипа на Мишо. В състезание ще получаваш старта, всеки пункт с очаквано време до следващия, финала и тревогите (ако спре или излезе от трасето).\n/status – къде е сега · /stop – спира известията' }); }
-    if (chat === cfg.tgChat && arg !== cfg.tgCode) return tgSay(arg === cfg.tgCrewCode ? 'Това е линкът за екипа ти – ти вече получаваш всичко като собственик. Провери го от телефона на някой друг. /crew – поканата за препращане.' : 'Ботът вече е свързан с теб ✅ /help – командите.');
+    if (chat === cfg.tgChat && arg !== cfg.tgCode) return tgSay('Ботът вече е свързан с теб ✅ /help – командите.');
     if (arg === cfg.tgCode) { cfg.tgChat = chat; cfg.tgClaps = true; saveCfg(); return tg('sendMessage', { chat_id: chat, text: '✅ Готово! Аплодисментите от страницата на живо ще идват тук.\n/off – спира ги · /on – пуска ги · /status – как върви бягането' }); }
     return tg('sendMessage', { chat_id: chat, text: 'Това е личен бот. Напиши /start и кода от администрацията.' });
   }
-  if (chat !== cfg.tgChat) {
-    if (cfg.tgCrew && cfg.tgCrew[chat]) {
-      if (t === '/stop') { delete cfg.tgCrew[chat]; saveCfg(); tgSay('👥 ' + (m.from && m.from.first_name || 'Някой') + ' излезе от екипа.'); return tg('sendMessage', { chat_id: chat, text: 'Готово – вече няма да получаваш известия.' }); }
-      if (/^\/status/.test(t)) { const r = activeRace(), o = await raceStatus(r).catch(() => null); const now = Date.now() / 1000;
-        return tg('sendMessage', { chat_id: chat, text: o && o.live ? `Мишо: км ${String(o.km).replace('.', ',')} · ${hmsS(o.elapsed)}${o.next ? '\nСледващ: ' + o.next.n + ' след ' + String(o.next.left).replace('.', ',') + ' км, ~' + clk(now + o.next.eta) : ''}${o.finishEta && o.start ? '\nФинал ~' + clk(o.start + o.finishEta) : ''}\n${link()}` : 'В момента Мишо не бяга.\n' + link(), disable_web_page_preview: 'true' }); }
-    }
-    return;
-  }
+  if (chat !== cfg.tgChat) return;
   if (/^\/(днес|today|dnes)\b/i.test(t) || /^\/днес/i.test(t)) return planDayMsg(0);
   if (/^\/(tomorrow|utre)\b/i.test(t) || /^\/утре/i.test(t)) return planDayMsg(1);
   if (/^\/(kaksam|howami)\b/i.test(t) || /^\/как ?съм/i.test(t)) return morning(true).catch(e => tgSay('⚠ ' + e.message));
-  if (t === '/crew' || t === '/ekip' || t === '/екип') { const L = Object.values(cfg.tgCrew || {}), u = await tgMe();
-    const sent = await inviteMail();
-    await tgSay(`👥 Екип (${L.length}): ${L.join(', ') || 'още няма никой'}.\nПоканата отива автоматично по имейл до адресите за известия (в администрацията)${sent > 0 ? ' – току-що до ' + sent + ' нови' : ''}. Можеш и да препратиш съобщението отдолу. /crewclear – маха всички`);
-    return tgSay(`Следи Мишо на състезанията в Telegram 🏃\nНатисни линка и после „Старт“:\nhttps://t.me/${u}?start=${cfg.tgCrewCode}\n\nЩе получаваш старта, всеки пункт, финала и ако нещо не е наред.`); }
-  if (t === '/crewclear') { cfg.tgCrew = {}; saveCfg(); return tgSay('👥 Екипът е изчистен.'); }
-  if (t === '/help' || t === '/помощ') return tgSay('/dnes – тренировката днес · /utre – утре · /kaksam – „Как съм“ сега · /status – бягането · /crew – екипът · /off, /on – аплодисментите\n(работи и на кирилица: /днес, /утре, /каксъм, /екип)');
+  if (t === '/help' || t === '/помощ') return tgSay('/dnes – тренировката днес · /utre – утре · /kaksam – „Как съм“ сега · /status – бягането · /off, /on – аплодисментите\n(работи и на кирилица: /днес, /утре, /каксъм)');
   if (t === '/off') { cfg.tgClaps = false; saveCfg(); return tgSay('🔕 Аплодисментите са спрени. /on ги пуска пак.'); }
   if (t === '/on') { cfg.tgClaps = true; saveCfg(); return tgSay('🔔 Аплодисментите идват пак.'); }
   if (t === '/status') { const now = Date.now() / 1000; return tgSay(st.s0 && now - (st.lt || 0) < 3600 ? `Бягане: ${(st.cum / 1000).toFixed(1)} км · ${Math.round((now - st.s0) / 60)} мин · 👏 ${st.claps || 0}` : 'В момента няма бягане.'); }
@@ -150,12 +137,10 @@ setInterval(() => {
   tgSay(`👏 ${q.length > 1 ? q.length + ' аплодисмента' : 'Аплодисмент'}${names.length ? ': ' + names.join(', ') + (rest ? ' и още ' + rest : '') : ''} · км ${(st.cum / 1000).toFixed(1)}`);
 }, 30000);
 
-// ── Telegram: сутрин „Как съм“ + тренировката, в 16:00 силовата/велото, резюме след бягане, екип в състезание ──
+// ── Telegram: сутрин „Как съм“ + тренировката, в 16:00 силовата/велото, резюме след бягане ──
 // Таблицата и COROS се четат през приложението „Бягане“ (Apps Script) с ключа на приложението – Мишо го праща на бота
 // с бутона в приложението (Telegram „/start k…“); пази се само тук, в config.json.
 const APPGAS = 'https://script.google.com/macros/s/AKfycbxajGt7Iy4Ws7W6pElK-jzEUYXbKXRTtOIgLdbHj7TeRUAuaDqIFPGRna24x9Z0dbGp5w/exec';
-if (!cfg.tgCrewCode) { cfg.tgCrewCode = String(100000 + Math.floor(Math.random() * 900000)); saveCfg(); }
-if (!cfg.tgCrew || typeof cfg.tgCrew !== 'object') { cfg.tgCrew = {}; saveCfg(); }
 async function app(server, tool, input) {
   if (!cfg.appKey) throw new Error('nokey');
   const r = await fetch(APPGAS, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ t: cfg.appKey, server, tool, input: input || {} }), signal: AbortSignal.timeout(90000) });
@@ -248,26 +233,6 @@ function runSummary() {
   for (let k = 1; 4 * k - 1 < st.marks.length; k++) { const t = st.marks[4 * k - 1]; if (t == null) break; sp.push(pc(t - prev)); prev = t; }
   return `🏁 Бягането приключи: ${km.toFixed(2).replace('.', ',')} км · ${hmsS(mov)}${km > 0.1 ? ' · средно ' + pc(mov / km) + '/км' : ''}` + (sp.length ? `\nПо км: ${sp.join(' · ')}` : '') + `\nКартата и картинката с резултата: ${SITE}/`;
 }
-// екипът: получава старта, пунктовете, финала и тревогите – само в състезание
-const crewSay = (text) => Promise.all(Object.keys(cfg.tgCrew || {}).map(c => tg('sendMessage', { chat_id: c, text, disable_web_page_preview: 'true' }).catch(() => {})));
-const clk = s => new Date(s * 1000).toLocaleTimeString('bg-BG', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Sofia' });
-async function crewCps() {
-  const race = activeRace(); if (!race || !st.s0 || !Object.keys(cfg.tgCrew || {}).length) return;
-  const now = Date.now() / 1000; if (now - (st.lt || 0) > 600) return;
-  if (st.cpRace !== race + st.s0) { st.cpRace = race + st.s0; st.cpDone = 0; dirty = true; }
-  const R = await raceInfo(race), o = await raceStatus(race), km = o.km || 0;
-  let i = st.cpDone || 0;
-  while (i < R.cps.length && R.cps[i][1] <= km && R.cps[i][0] !== 'Финал') {
-    const c = R.cps[i]; i++;
-    let t = `✅ Мишо мина ${c[0]} (км ${(+c[1]).toFixed(1).replace('.', ',')}) в ${clk(now)} · от старта ${hmsS(now - st.s0)}`;
-    if (o.delta != null) t += o.delta > 0 ? ` · ${Math.round(o.delta / 60)} мин след плана` : ` · ${Math.round(-o.delta / 60)} мин преди плана`;
-    if (o.next) t += `\nСледващ: ${o.next.n} след ${String(o.next.left).replace('.', ',')} км, ~${clk(now + o.next.eta)}`;
-    t += `\n${link()}`;
-    await crewSay(t);
-  }
-  if (i !== (st.cpDone || 0)) { st.cpDone = i; dirty = true; }
-}
-setInterval(() => crewCps().catch(e => log('crew', e.message)), 60000);
 // разписание: 5:30 сутрешното, 16:00 силовата/велото (само в прозорците, за да не дойдат късно след рестарт)
 setInterval(() => {
   const { date, hm } = sofia();
@@ -275,19 +240,6 @@ setInterval(() => {
   if (hm >= '16:00' && hm < '19:00' && cfg.tgAft !== date) { cfg.tgAft = date; saveCfg(); afternoon().catch(e => log('tg 16ч', e.message)); }
 }, 60000);
 let tgUser = '';
-async function crewLink() { const u = await tgMe(); return u ? `https://t.me/${u}?start=${cfg.tgCrewCode}` : ''; }
-// поканата за Telegram отива по имейл автоматично до всеки нов адрес от списъка за известия (веднъж)
-async function inviteMail() {
-  const L = await crewLink(); if (!L || !cfg.emails.length) return 0;
-  cfg.tgInvited = cfg.tgInvited || []; const to = cfg.emails.filter(e => !cfg.tgInvited.includes(e)); if (!to.length) return 0;
-  try {
-    await smtpSend(to, 'Следи Мишо на състезанията в Telegram',
-      `<p>Здравей! Освен по имейл, можеш да следиш Мишо на състезанията и в <b>Telegram</b> – известие на телефона при старта, на всеки пункт (с очакваното време до следващия), при финала и ако нещо не е наред.</p><p><a href="${L}" style="font-size:18px;font-weight:bold">Отвори в Telegram →</a></p><p>Натисни линка от телефона и после „Старт“. Това е всичко.</p><p style="color:#777">${L}</p>`,
-      `Следи Мишо на състезанията в Telegram: натисни линка от телефона и после „Старт“.\n${L}\n`);
-    cfg.tgInvited.push(...to); saveCfg(); log('покана за Telegram до', to.length); return to.length;
-  } catch (e) { log('покана грешка', e.message); return -1; }
-}
-setTimeout(() => inviteMail().catch(() => {}), 20000);
 async function tgMe() { if (!tgUser && TG) { const r = await tg('getMe', {}).catch(() => null); tgUser = (r && r.result && r.result.username) || ''; } return tgUser; }
 
 // ── COROS ──
@@ -521,13 +473,12 @@ function activeRace() {
 function link() { const r = activeRace(); return r ? SITE + '/?race=' + encodeURIComponent(r) : SITE + '/'; }
 async function notifyStart(s0) {
   cfg.lastMailed = s0; cfg.cur = { s0, race: cfg.race || datedRace(new Date(s0 * 1000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Sofia' })) }; saveCfg();
-  if (cfg.cur.race) crewSay(`🚀 Мишо тръгна на „${cfg.cur.race}“ в ${clk(s0)}.\nНа живо: ${link()}\n/status – къде е сега`);
   if (!cfg.notify || !cfg.emails.length) return;
-  const L = link(), cl = await crewLink().catch(() => ''), when = new Date(s0 * 1000).toLocaleTimeString('bg-BG', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Sofia' });
+  const L = link(), when = new Date(s0 * 1000).toLocaleTimeString('bg-BG', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Sofia' });
   const what = cfg.cur.race ? 'тръгна на „' + cfg.cur.race + '“' : 'тръгна да бяга';
   try {
     await smtpSend(cfg.emails, 'Мишо ' + what + ' – следи го на живо',
-      `<p>Мишо ${what} в ${when} ч.</p><p><a href="${L}" style="font-size:18px;font-weight:bold">Следи го на живо на картата →</a></p><p style="color:#777">${L}</p>${cfg.cur.race && cl ? `<p>Известия на всеки пункт в Telegram: <a href="${cl}">натисни тук и после „Старт“</a>.</p>` : ''}`,
+      `<p>Мишо ${what} в ${when} ч.</p><p><a href="${L}" style="font-size:18px;font-weight:bold">Следи го на живо на картата →</a></p><p style="color:#777">${L}</p>`,
       `Мишо ${what} в ${when} ч.\nСледи го на живо: ${L}\n`);
     log('имейл до', cfg.emails.length, 'адреса');
   } catch (e) { log('имейл грешка', e.message); cfg.mailErr = e.message; saveCfg(); }
@@ -614,7 +565,6 @@ async function raceStatus(race) {
 // ── тревога: стои на място (само по време на състезание) и слаба батерия на телефона ──
 const gmap = (a, b) => 'https://www.google.com/maps?q=' + a.toFixed(5) + ',' + b.toFixed(5);
 async function alarmMail(subj, html, text) {
-  crewSay(subj + '\n' + text);
   if (!cfg.emails.length) return;
   try { await smtpSend(cfg.emails, subj, html, text); log('тревога:', subj); } catch (e) { log('имейл грешка', e.message); cfg.mailErr = e.message; saveCfg(); }
 }
@@ -625,7 +575,6 @@ async function notifyFinish(why) {
   if (!st.s0 || st.finMailed || cfg.lastMailed !== st.s0) return;
   st.finMailed = Date.now() / 1000; dirty = true;
   try { tgSay(runSummary()); } catch (e) {}
-  { const race = (cfg.cur && cfg.cur.s0 === st.s0 && cfg.cur.race) || ''; if (race) { const end = st.ended || st.lt || Date.now() / 1000; crewSay(`🏁 Мишо финишира на „${race}“: ${(st.cum / 1000).toFixed(1).replace('.', ',')} км за ${hmsS(end - st.s0)} (в ${clk(end)})\n${link()}`); } }
   if (!cfg.notify || !cfg.emails.length) return;
   const end = st.ended || st.lt || Date.now() / 1000, sec = Math.max(0, end - st.s0), km = st.cum / 1000;
   const hms = x => { x = Math.round(x); return Math.floor(x / 3600) + ':' + String(Math.floor(x % 3600 / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
@@ -1040,7 +989,7 @@ http.createServer(async (req, res) => {
         if (f.get('a') === 'newid') cfg.phoneId = 'misho-' + crypto.randomBytes(5).toString('hex');
         const lv = String(f.get('live') || '').trim();
         if (lv && lv !== cfg.liveUrl) { try { cfg.liveUrl = await resolveCoros(lv); setTimeout(poll, 100); } catch (e) { msg = 'Грешка: ' + e.message; } }
-        delete cfg.mailErr; saveCfg(); inviteMail().catch(() => {});
+        delete cfg.mailErr; saveCfg();
         if (f.get('a') === 'test') { try { await smtpSend(cfg.emails, 'Пробен имейл – Мишо на живо', `<p>Така ще изглежда имейлът.</p><p><a href="${link()}">Следи го на живо →</a></p>`, 'Пробен имейл. ' + link()); msg = 'Запазено. Пробният имейл е изпратен до ' + cfg.emails.length + ' адреса.'; } catch (e) { msg = 'Грешка с имейла: ' + e.message; cfg.mailErr = e.message; saveCfg(); } }
         return send(200, 'text/html; charset=utf-8', adminHtml(msg, await planSection()), ck);
       }
