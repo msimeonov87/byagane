@@ -194,8 +194,8 @@ let SHARE=null,SHPHOTO=null;
 function drawShare(){const el=document.getElementById('share');if(!el)return;if(!SHARE||TRACK.length<2||DEMO){el.innerHTML='';el.dataset.on='';return}
   if(el.dataset.on==='1')return;el.dataset.on='1';
   el.innerHTML=`<details class="card"><summary style="cursor:pointer"><b>📸 Картинка с резултата</b> <span class="mute">· за Instagram, Facebook, Strava</span></summary>
-  <p class="mute" style="margin:8px 0">По желание сложи своя снимка отдолу – следата и резултатът се слагат върху нея. Всичко става на телефона, нищо не се качва.</p>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><label class="btn" style="cursor:pointer">🖼 Избери снимка<input id="shfile" type="file" accept="image/*" style="display:none"></label><button class="btn" id="shnone">Без снимка</button></div>
+  <p class="mute" style="margin:8px 0">Отзад е картата на бягането, а ако искаш – сложи своя снимка. Всичко става на телефона, нищо не се качва.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><label class="btn" style="cursor:pointer">🖼 Избери снимка<input id="shfile" type="file" accept="image/*" style="display:none"></label><button class="btn" id="shnone">🗺 С карта</button></div>
   <canvas id="shcv" width="1080" height="1350" style="width:100%;max-width:420px;border-radius:12px;display:block"></canvas>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" id="shshare">📤 Сподели</button><button class="btn" id="shdl">⬇ Изтегли</button></div><p id="shmsg" class="mute" style="margin:6px 0 0"></p></details>`;
   el.querySelector('details').addEventListener('toggle',e=>{if(e.target.open)renderShare()});
@@ -205,18 +205,30 @@ function drawShare(){const el=document.getElementById('share');if(!el)return;if(
   document.getElementById('shdl').onclick=async()=>{const b=await blob(),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=fname();document.body.appendChild(a);a.click();a.remove()};
   document.getElementById('shshare').onclick=async()=>{const b=await blob(),f=new File([b],fname(),{type:'image/jpeg'}),m=document.getElementById('shmsg');
     if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]})}catch(e){}}else m.textContent='Този браузър не може да споделя направо – натисни „Изтегли“ и я сподели от галерията.'}}
+const SHT={};let shTimer=0;
+function shTile(u){let t=SHT[u];if(!t){t=SHT[u]=new Image();t.crossOrigin='anonymous';t.ok=false;t.onload=()=>{t.ok=true;clearTimeout(shTimer);shTimer=setTimeout(renderShare,120)};t.onerror=()=>{t.bad=true};t.src=u}return t}
 function renderShare(){const cv=document.getElementById('shcv');if(!cv||!SHARE)return;const g=cv.getContext('2d'),W=1080,H=1350;
   g.fillStyle='#14161a';g.fillRect(0,0,W,H);
+  // следата в проекция Меркатор (като картата), вписана в горната част
+  const P=TRACK,mx=lon=>(lon+180)/360*256,my=lat=>{const r=lat*Math.PI/180;return (1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*256};
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+  const XY=P.map(p=>{const x=mx(p[1]),y=my(p[0]);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);return [x,y]});
+  const bx=90,by=110,bw=W-180,bh=H*0.52;let sc=Math.min(bw/Math.max(1e-9,x1-x0),bh/Math.max(1e-9,y1-y0));sc=Math.min(sc,256*Math.pow(2,17));
+  const ox=bx+(bw-(x1-x0)*sc)/2,oy=by+(bh-(y1-y0)*sc)/2,X=x=>ox+(x-x0)*sc,Y=y=>oy+(y-y0)*sc;
   if(SHPHOTO){const r=Math.max(W/SHPHOTO.width,H/SHPHOTO.height),w=SHPHOTO.width*r,h=SHPHOTO.height*r;g.drawImage(SHPHOTO,(W-w)/2,(H-h)/2,w,h)}
-  const gr=g.createLinearGradient(0,H*0.45,0,H);gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(0,0,0,.82)');g.fillStyle=gr;g.fillRect(0,0,W,H);
+  else{ // карта отзад (CARTO, тъмна)
+    const z=Math.max(1,Math.min(18,Math.ceil(Math.log2(sc/2)))),n=Math.pow(2,z),ts=256/n*sc;
+    const tx0=Math.floor((x0+(0-ox)/sc)/256*n),tx1=Math.floor((x0+(W-ox)/sc)/256*n),ty0=Math.floor((y0+(0-oy)/sc)/256*n),ty1=Math.floor((y0+(H-oy)/sc)/256*n);
+    for(let tx=tx0;tx<=tx1;tx++)for(let ty=ty0;ty<=ty1;ty++){if(ty<0||ty>=n)continue;const xx=((tx%n)+n)%n;
+      const t=shTile('https://'+'abcd'[(xx+ty)%4]+'.basemaps.cartocdn.com/dark_all/'+z+'/'+xx+'/'+ty+'@2x.png');
+      if(t.ok)g.drawImage(t,X(tx*256/n),Y(ty*256/n),ts+1,ts+1)}
+    g.fillStyle='rgba(20,22,26,.25)';g.fillRect(0,0,W,H);
+    g.fillStyle='rgba(255,255,255,.45)';g.font='20px system-ui,sans-serif';g.textAlign='right';g.fillText('© OpenStreetMap © CARTO',W-24,H-20);g.textAlign='left'}
+  const gr=g.createLinearGradient(0,H*0.5,0,H);gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(0,0,0,.85)');g.fillStyle=gr;g.fillRect(0,0,W,H);
   if(SHPHOTO){g.fillStyle='rgba(0,0,0,.25)';g.fillRect(0,0,W,H)}
-  // следата: вписана в горната част
-  const P=TRACK,lat0=P.reduce((a,p)=>a+p[0],0)/P.length,kx=Math.cos(lat0*Math.PI/180);let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
-  const XY=P.map(p=>{const x=p[1]*kx,y=-p[0];x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);return [x,y]});
-  const bx=90,by=110,bw=W-180,bh=H*0.52,sc=Math.min(bw/Math.max(1e-9,x1-x0),bh/Math.max(1e-9,y1-y0)),ox=bx+(bw-(x1-x0)*sc)/2,oy=by+(bh-(y1-y0)*sc)/2;
-  const path=()=>{g.beginPath();XY.forEach(([x,y],i)=>{const X=ox+(x-x0)*sc,Y=oy+(y-y0)*sc;i?g.lineTo(X,Y):g.moveTo(X,Y)})};
+  const path=()=>{g.beginPath();XY.forEach(([x,y],i)=>{i?g.lineTo(X(x),Y(y)):g.moveTo(X(x),Y(y))})};
   g.lineJoin=g.lineCap='round';path();g.strokeStyle='rgba(0,0,0,.6)';g.lineWidth=20;g.stroke();path();g.strokeStyle='#ffd60a';g.lineWidth=11;g.stroke();
-  const [sx,sy]=XY[0],[ex,ey]=XY[XY.length-1];g.fillStyle='#fff';g.beginPath();g.arc(ox+(sx-x0)*sc,oy+(sy-y0)*sc,13,0,7);g.fill();g.fillStyle='#ffd60a';g.strokeStyle='#000';g.lineWidth=5;g.beginPath();g.arc(ox+(ex-x0)*sc,oy+(ey-y0)*sc,15,0,7);g.fill();g.stroke();
+  const [sx,sy]=XY[0],[ex,ey]=XY[XY.length-1];g.fillStyle='#fff';g.beginPath();g.arc(X(sx),Y(sy),13,0,7);g.fill();g.fillStyle='#ffd60a';g.strokeStyle='#000';g.lineWidth=5;g.beginPath();g.arc(X(ex),Y(ey),15,0,7);g.fill();g.stroke();
   // текстът
   const F='system-ui,-apple-system,Segoe UI,Roboto,sans-serif';g.fillStyle='#fff';g.textBaseline='alphabetic';
   g.font='600 54px '+F;g.fillText(SHARE.title,80,H-330,W-160);
