@@ -122,7 +122,9 @@ async function tgCmd(m) {
   if (/^\/(днес|today|dnes)\b/i.test(t) || /^\/днес/i.test(t)) return planDayMsg(0);
   if (/^\/(tomorrow|utre)\b/i.test(t) || /^\/утре/i.test(t)) return planDayMsg(1);
   if (/^\/(kaksam|howami)\b/i.test(t) || /^\/как ?съм/i.test(t)) return morning(true).catch(e => tgSay('⚠ ' + e.message));
-  if (t === '/crew' || t === '/ekip' || t === '/екип') { const L = Object.values(cfg.tgCrew || {}); return tgSay(`👥 Екип (${L.length}): ${L.join(', ') || 'няма'}\nЗа да се включи някой: да пише на бота „/start ${cfg.tgCrewCode}“. Получава старт, пунктове, финал и тревоги – само в състезание.\n/crewclear – маха всички`); }
+  if (t === '/crew' || t === '/ekip' || t === '/екип') { const L = Object.values(cfg.tgCrew || {}), u = await tgMe();
+    await tgSay(`👥 Екип (${L.length}): ${L.join(', ') || 'още няма никой'}. Препрати им съобщението отдолу – натискат линка и после „Старт“. /crewclear – маха всички`);
+    return tgSay(`Следи Мишо на състезанията в Telegram 🏃\nНатисни линка и после „Старт“:\nhttps://t.me/${u}?start=${cfg.tgCrewCode}\n\nЩе получаваш старта, всеки пункт, финала и ако нещо не е наред.`); }
   if (t === '/crewclear') { cfg.tgCrew = {}; saveCfg(); return tgSay('👥 Екипът е изчистен.'); }
   if (t === '/help' || t === '/помощ') return tgSay('/dnes – тренировката днес · /utre – утре · /kaksam – „Как съм“ сега · /status – бягането · /crew – екипът · /off, /on – аплодисментите\n(работи и на кирилица: /днес, /утре, /каксъм, /екип)');
   if (t === '/off') { cfg.tgClaps = false; saveCfg(); return tgSay('🔕 Аплодисментите са спрени. /on ги пуска пак.'); }
