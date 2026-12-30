@@ -574,7 +574,6 @@ async function raceKm(race) { if (!race) return 0; try { const c = await raceCfg
 async function notifyFinish(why) {
   if (!st.s0 || st.finMailed || cfg.lastMailed !== st.s0) return;
   st.finMailed = Date.now() / 1000; dirty = true;
-  try { tgSay(runSummary()); } catch (e) {}
   if (!cfg.notify || !cfg.emails.length) return;
   const end = st.ended || st.lt || Date.now() / 1000, sec = Math.max(0, end - st.s0), km = st.cum / 1000;
   const hms = x => { x = Math.round(x); return Math.floor(x / 3600) + ':' + String(Math.floor(x % 3600 / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
