@@ -575,7 +575,7 @@ async function notifyFinish(why) {
   if (!st.s0 || st.finMailed || cfg.lastMailed !== st.s0) return;
   st.finMailed = Date.now() / 1000; dirty = true;
   if (!cfg.notify || !cfg.emails.length) return;
-  const end = st.ended || st.lt || Date.now() / 1000, sec = Math.max(0, end - st.s0), km = st.cum / 1000;
+  const end = st.ended || st.lt || Date.now() / 1000, fw = core.trip && core.trip === st.trip && core.detail, sec = fw && core.detail.sec ? +core.detail.sec : Math.max(0, end - st.s0), km = fw && core.detail.km ? +core.detail.km : st.cum / 1000;   // като на страницата: км и таймерът на часовника (без паузите)
   const hms = x => { x = Math.round(x); return Math.floor(x / 3600) + ':' + String(Math.floor(x % 3600 / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
   const pace = km > 0.1 ? (s => Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0'))(sec / km) : '';
   const race = (cfg.cur && cfg.cur.s0 === st.s0 && cfg.cur.race) || '', L = link();
