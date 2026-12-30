@@ -165,7 +165,7 @@ function etaClick(e){if(!ROUTE||!ETA||RP.on)return;const c=[e.latlng.lat,e.latln
 // таймерът на часовника (без паузите): COROS праща колко време е тичал; ако не се е променил над 150 сек – часовникът е на пауза
 function watchTimer(j){const d=j&&j.detail;if(!d||d.sec==null||!j.secAt)return null;const age=Math.max(0,(NOW()-j.secAt)/1000);
   // паузите от часовника (sport_pause_list): незатворена последна пауза = на пауза сега
-  const P=Array.isArray(d.pauses)?d.pauses:[],L=P[P.length-1],pr=L?(Array.isArray(L)?L:[L.start??L.startTime??L.s??L[0],L.end??L.endTime??L.e??L[1]]):null,open=!!(pr&&+pr[0]&&!+pr[1]);
+  const P=Array.isArray(d.pauses)?d.pauses:[],L=P[P.length-1],pr=L?(Array.isArray(L)?L:[L.start_time??L.start??L.startTime??L.s??L[0],L.end_time??L.end??L.endTime??L.e??L[1]]):null,open=!!(pr&&+pr[0]&&!+pr[1]);
   const paused=open||age>150;
   const sec=d.sec+(paused?0:age);return {sec,paused,from:NOW()-sec*1000}}
 async function setCpType(k,t){try{const r=await (await fetch('/api/cptype?id='+encodeURIComponent(Q.get('id'))+'&race='+encodeURIComponent(Q.get('race')||'')+'&k='+k+'&t='+t)).json();if(r.ok){CPTYPES=r.types||{};if(map)map.closePopup();cpLayer&&(cpLayer._n='');load();cpToast(t?'Записано: '+CPT[t][1]:'Видът е махнат')}else cpToast(r.msg||'Не стана.')}catch(e){cpToast('Няма връзка със сървъра.')}}
@@ -354,8 +354,11 @@ function splitsRender(){const el=document.getElementById('splits');if(!el)return
 // ── по километри: време, пейс, D+ и D− на всеки км (от отметките на сървъра на всеки 0,25 км) ──
 function drawSplits(j){const el=document.getElementById('splits');if(!el||DEMO)return;const st=j.step||0.25,M=j.marks||[],per=Math.round(1/st);
   const t0=j.detail&&j.detail.startMs?j.detail.startMs/1000:(TRACK.length?TRACK[0][2]:null);if(!t0||M.length<per){el.innerHTML='';return}
-  const n=Math.floor(M.length/per),k=n+':'+M[M.length-1];if(k===SPK)return;SPK=k;let prev=t0,best=1e9;const S=[],B=[];
-  for(let i=1;i<=n;i++){const t=M[i*per-1],d=t-prev;S.push([i,d,t-t0]);B.push({i,a:prev,b:t});if(d<best)best=d;prev=t}
+  // паузите на часовника (sport_pause_list) не се броят нито в пейса, нито във времето от старта
+  const PZ=((j.detail&&Array.isArray(j.detail.pauses))?j.detail.pauses:[]).map(x=>Array.isArray(x)?[+x[0],+x[1]]:[+(x.start_time??x.start??x.startTime??0),+(x.end_time??x.end??x.endTime??0)]).map(([a,b])=>[a>1e12?a/1000:a,b>1e12?b/1000:b]).filter(([a])=>a>0).map(([a,b])=>[a,b>0?b:Infinity]);
+  const pz=(a,b)=>PZ.reduce((s,[x,y])=>s+Math.max(0,Math.min(b,y)-Math.max(a,x)),0);
+  const n=Math.floor(M.length/per),k=n+':'+M[M.length-1]+':'+JSON.stringify(PZ);if(k===SPK)return;SPK=k;let prev=t0,best=1e9;const S=[],B=[];
+  for(let i=1;i<=n;i++){const t=M[i*per-1],d=t-prev-pz(prev,t);S.push([i,d,t-t0-pz(t0,t)]);B.push({i,a:prev,b:t});if(d<best)best=d;prev=t}
   SPR=S;SPB=best;SPN=n;SPM=M;SPT0=t0;SPST=st;splitsRender();splitEle(B)}
 // ── повторение на бягането ──
 let RP={on:false,t:0,sp:300,timer:0,mk:null,cum:null};
