@@ -106,7 +106,7 @@ async function tgCmd(m) {
   const t = String(m.text || '').trim(), chat = String(m.chat && m.chat.id || '');
   if (/^\/start\b/.test(t)) {
     const arg = t.split(/\s+/)[1] || '';
-    if (/^k[0-9a-f]{32}$/.test(arg) && chat === cfg.tgChat) { cfg.appKey = arg.slice(1); saveCfg(); try { await app('Google Sheets', 'get_values', { spreadsheetId: '1My7A5ugH3J1LOmPdgr-ia2yBOGgw7w6nhR_ZCuBLUR0', range: 'План!A5' }); return tgSay('✅ Ботът е свързан с таблицата. Всяка сутрин в 5:30 – „Как съм“ и тренировката, в 16:00 – силовата/велото. /help – командите.'); } catch (e) { return tgSay('⚠ Ключът е записан, но таблицата не отговаря: ' + e.message); } }
+    if (/^k[0-9a-f]{32}$/.test(arg) && chat === cfg.tgChat) { cfg.appKey = arg.slice(1); saveCfg(); try { await app('Google Sheets', 'get_values', { spreadsheetId: '1My7A5ugH3J1LOmPdgr-ia2yBOGgw7w6nhR_ZCuBLUR0', range: 'План!A5' }); return tgSay('✅ Ботът е свързан с таблицата. Всяка сутрин в 5:30 – тренировката (а „Как съм“ – с /kaksam, след като отвориш COROS), в 16:00 – силовата/велото. /help – командите.'); } catch (e) { return tgSay('⚠ Ключът е записан, но таблицата не отговаря: ' + e.message); } }
     if (chat === cfg.tgChat && arg !== cfg.tgCode) return tgSay('Ботът вече е свързан с теб ✅ /help – командите.');
     if (arg === cfg.tgCode) { cfg.tgChat = chat; cfg.tgClaps = true; saveCfg(); return tg('sendMessage', { chat_id: chat, text: '✅ Готово! Аплодисментите от страницата на живо ще идват тук.\n/off – спира ги · /on – пуска ги · /status – как върви бягането' }); }
     return tg('sendMessage', { chat_id: chat, text: 'Това е личен бот. Напиши /start и кода от администрацията.' });
@@ -202,9 +202,9 @@ async function morning(manual) {
   if (!cfg.tgChat) return;
   if (!cfg.appKey) return tgSay('Ботът още няма връзка с таблицата – в приложението „Бягане“ → „Таблица“ натисни „🤖 Свържи бота“.');
   const { date } = sofia();
+  if (!manual) { try { await tgSay(await dayText(date, '📅 Днес') + '\n\n(След като отвориш COROS приложението – /kaksam за съня и HRV.)'); } catch (e) { tgSay('⚠ Не мога да прочета плана: ' + e.message); } return; }
   let how = null; try { how = await howAmI(); } catch (e) { how = '⚠ COROS/таблицата: ' + e.message; }
-  await tg('sendMessage', { chat_id: cfg.tgChat, text: (manual ? '' : 'Добро утро! ') + (how || 'COROS още няма данни за съня – синхронизирай часовника и напиши /kaksam.') + '\nКак се чувстваш?', reply_markup: JSON.stringify({ inline_keyboard: [FEEL.slice(0, 2).map(f => ({ text: f[0], callback_data: 'f:' + f[1] })), FEEL.slice(2).map(f => ({ text: f[0], callback_data: 'f:' + f[1] }))] }) }).catch(() => {});
-  if (!manual) { try { await tgSay(await dayText(date, '📅 Днес')); } catch (e) { tgSay('⚠ Не мога да прочета плана: ' + e.message); } }
+  await tg('sendMessage', { chat_id: cfg.tgChat, text: (how || 'COROS още няма данни за съня – отвори COROS приложението да синхронизира часовника и пак /kaksam.') + '\nКак се чувстваш?', reply_markup: JSON.stringify({ inline_keyboard: [FEEL.slice(0, 2).map(f => ({ text: f[0], callback_data: 'f:' + f[1] })), FEEL.slice(2).map(f => ({ text: f[0], callback_data: 'f:' + f[1] }))] }) }).catch(() => {});
 }
 async function afternoon() {
   if (!cfg.tgChat || !cfg.appKey) return;
