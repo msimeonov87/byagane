@@ -575,12 +575,14 @@ async function notifyFinish(why) {
   if (!st.s0 || st.finMailed || cfg.lastMailed !== st.s0) return;
   st.finMailed = Date.now() / 1000; dirty = true;
   if (!cfg.notify || !cfg.emails.length) return;
-  const end = st.ended || st.lt || Date.now() / 1000, fw = core.trip && core.trip === st.trip && core.detail, sec = fw && core.detail.sec ? +core.detail.sec : Math.max(0, end - st.s0), km = fw && core.detail.km ? +core.detail.km : st.cum / 1000;   // като на страницата: км и таймерът на часовника (без паузите)
+  const end = st.ended || st.lt || Date.now() / 1000, D = core.detail, fw = D && (core.trip && core.trip === st.trip || D.startMs && Math.abs(D.startMs / 1000 - st.s0) < 1800);
+  const pz = (D && D.pauses || []).reduce((s, x) => { const a = +(x.start_time ?? x.startTime ?? 0), b = +(x.end_time ?? x.endTime ?? 0); return s + Math.max(0, Math.min(b, end) - Math.max(a, st.s0)); }, 0);
+  const sec = fw && D.sec ? +D.sec : Math.max(0, end - st.s0 - pz), km = fw && D.km ? +D.km : st.cum / 1000;   // като на страницата: км и таймерът на часовника (без паузите)
   const hms = x => { x = Math.round(x); return Math.floor(x / 3600) + ':' + String(Math.floor(x % 3600 / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
   const pace = km > 0.1 ? (s => Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0'))(sec / km) : '';
   const race = (cfg.cur && cfg.cur.s0 === st.s0 && cfg.cur.race) || '', L = link();
   const what = race ? 'финишира на „' + race + '“' : 'приключи бягането';
-  const line = `${km.toFixed(1).replace('.', ',')} км за ${hms(sec)}${pace ? ' · средно ' + pace + ' мин/км' : ''}`;
+  const line = `${km.toFixed(km < 100 ? 2 : 1).replace('.', ',')} км за ${hms(sec)}${pace ? ' · средно ' + pace + ' мин/км' : ''}`;
   try {
     await smtpSend(cfg.emails, 'Мишо ' + what + ' – ' + line,
       `<p>Мишо ${what}: <b>${line}</b>.</p><p><a href="${L}" style="font-size:18px;font-weight:bold">Виж бягането на картата →</a></p><p style="color:#777">Страницата остава 6 часа след края.</p>`,

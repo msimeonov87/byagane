@@ -140,7 +140,7 @@ function curPace(){ // моментен пейс: последните ~2 мин
   for(;i>0&&lt-TRACK[i-1][2]<=60;i--)d+=hav(TRACK[i-1],TRACK[i]);
   const dt=lt-TRACK[i][2];return d>40&&dt>=30?dt/(d/1000):null}
 const nowPace=()=>{const c=DEMO?DEMO_CP:curPace();return c&&c<=900?pfmt(c)+' мин/км':'спрял'}; // по-бавно от 15:00/км = стои или ходи
-const km1=k=>k.toFixed(k<10?2:1).replace('.',',');
+const km1=k=>k.toFixed(k<100?2:1).replace('.',',');
 let map,mk,line,mkHalo,lineCase,doneCase;
 function planSec(plan,k){ // секунди от старта до км k по плана
   if(TEST)return k*600; if(!plan||!plan.segs||!plan.segs.length)return null;const S=plan.segs;
