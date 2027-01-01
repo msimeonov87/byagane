@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="bg"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<meta name="theme-color" content="#121212"><title>Вело</title>
+<meta name="theme-color" content="#121212"><title>Вело</title><link rel="manifest" href="velo-manifest.json"><link rel="icon" href="velo-192.png"><link rel="apple-touch-icon" href="velo-192.png">
 <style>
 :root{--bg:#121212;--card:#1e1e1e;--tx:#f2f2f2;--mu:#9a9a9a;--ac:#ffd60a;--ln:#2c2c2c;--up:#ff7a59;--dn:#5ac8fa}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -26,7 +26,7 @@ input,select{background:#151515;border:1px solid var(--ln);border-radius:10px;pa
 svg text{fill:var(--mu);font-size:11px}
 .hide{display:none!important}
 </style></head><body><div class="w">
-<div class="row"><div><h1>🚴 Вело</h1><div class="mu" id="msg">Свържи колелото, после избери режим.</div></div><button id="conn" class="pri" style="flex:0 0 auto">Свържи</button></div>
+<div class="row"><div><h1>🚴 Вело</h1><button id="inst" class="hide" style="padding:4px 10px;font-size:13px;margin-top:4px">📲 Инсталирай</button><div class="mu" id="msg">Свържи колелото, после избери режим.</div></div><button id="conn" class="pri" style="flex:0 0 auto">Свържи</button></div>
 
 <div class="card lvl"><button id="dn" disabled>−</button><div><div class="big" id="lv">–</div><div class="mu" style="text-align:center" id="lvl2">степен</div></div><button id="up" disabled>+</button></div>
 <div class="st"><div><span class="mu">Време</span><b id="tm">0:00</b></div><div><span class="mu">Каданс</span><b id="cd">–</b></div><div><span class="mu">Ватове</span><b id="pw">–</b></div><div><span class="mu">км/ч</span><b id="sp">–</b></div></div>
@@ -179,6 +179,7 @@ function tickTk(){if(!trk.on)return;const now=Date.now(),dt=(now-trk.lastT)/1000
   if(trk.d>=L){trk.on=false;$('tkGo').textContent='Старт';msg('Тракът е завършен 🎉 Качвам в Strava…');setTimeout(()=>{if(rec&&rec.p.length>=30)$('recUp').onclick()},1500);if(navigator.vibrate)navigator.vibrate([300,200,300]);return}
   setTimeout(tickTk,1000)}
 
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});let bip=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();bip=e;$('inst').classList.remove('hide')});$('inst').onclick=async()=>{if(!bip)return;bip.prompt();await bip.userChoice;bip=null;$('inst').classList.add('hide')};
 grid();woList();tkList();$('lv').textContent=lvl;
 // ── запис и качване в Strava ──
 const SRV='https://misho.backyard-ultra.bg',KEY=(()=>{try{return localStorage.getItem('byagane_t')||''}catch(e){return ''}})();
