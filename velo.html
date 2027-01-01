@@ -136,8 +136,15 @@ $('conn').onclick=()=>{if(!cp)connect()};
 $('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;mode=b.dataset.m;for(const x of $('tabs').children)x.setAttribute('aria-pressed',x===b);for(const m of['man','wo','trk'])$('m-'+m).classList.toggle('hide',m!==mode)};
 
 const DEF=[{n:'15 мин – връщане',s:[[5,2],[10,3]]},{n:'20 мин – връщане',s:[[5,2],[15,3]]},{n:'30 мин на ниво 3',s:[[5,2],[25,3]]},{n:'40 мин на ниво 4',s:[[5,2],[35,4]]}];
+const PRO=[
+ {n:'Педалиране (каданс) · 30 мин',s:[[5,2],[3,3],[1,2,'бърз каданс 100+'],[3,3],[1,2,'бърз каданс 100+'],[3,3],[1,2,'бърз каданс 100+'],[3,3],[1,2,'бърз каданс 100+'],[3,3],[1,2,'бърз каданс 100+'],[5,2]]},
+ {n:'Стълбичка · 40 мин',s:[[5,2],[5,3],[5,4],[5,3],[5,4],[5,5],[5,3],[5,2]]},
+ {n:'Вълни · 35 мин',s:[[5,2],[4,3],[2,5],[4,3],[2,5],[4,3],[2,5],[4,3],[2,5],[3,3],[3,2]]},
+ {n:'Дълго леко (зона 2) · 60 мин',s:[[5,2],[10,3],[10,4],[10,3],[10,4],[10,3],[5,2]]},
+ {n:'Сила и темпо (нисък каданс) · 45 мин',s:[[10,3],[5,6,'каданс 60–70, седнал'],[3,3],[5,6,'каданс 60–70, седнал'],[3,3],[5,6,'каданс 60–70, седнал'],[3,3],[5,6,'каданс 60–70, седнал'],[3,3],[3,2]]}];
 let wos=LS.get('veloWos',DEF),ed=null,run=null;
-function woList(){$('woItems').innerHTML=wos.map((w,i)=>`<button data-r="${i}"><b>${w.n}</b><br><span class="mu">${w.s.map(x=>x[0]+' мин @ '+x[1]).join(' → ')} · ${w.s.reduce((a,x)=>a+ +x[0],0)} мин</span></button><div class="row" style="margin:-2px 0 8px"><button data-e="${i}">Редактирай</button></div>`).join('')}
+if(!LS.get('veloPro1',false)){for(const w of PRO)if(!wos.some(x=>x.n===w.n))wos.push(w);LS.set('veloWos',wos);LS.set('veloPro1',true)}
+function woList(){$('woItems').innerHTML=wos.map((w,i)=>`<button data-r="${i}"><b>${w.n}</b><br><span class="mu">${w.s.length>8?w.s.length+' стъпки':w.s.map(x=>x[0]+' мин @ '+x[1]).join(' → ')} · ${w.s.reduce((a,x)=>a+ +x[0],0)} мин</span></button><div class="row" style="margin:-2px 0 8px"><button data-e="${i}">Редактирай</button></div>`).join('')}
 $('woItems').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.e!=null)edit(+b.dataset.e);else if(b.dataset.r!=null)startWo(+b.dataset.r)};
 function edit(i){ed=i==null?{n:'',s:[[5,2],[10,3]]}:JSON.parse(JSON.stringify(wos[i]));ed.i=i;$('weName').value=ed.n;drawSteps();$('woList').classList.add('hide');$('woEdit').classList.remove('hide');$('weDel').classList.toggle('hide',i==null)}
 function drawSteps(){$('weSteps').innerHTML=ed.s.map((x,j)=>`<div class="step"><input type="number" min="1" value="${x[0]}" data-j="${j}" data-k="0" placeholder="мин"><input type="number" min="1" max="${MAX}" value="${x[1]}" data-j="${j}" data-k="1" placeholder="степен"><button data-x="${j}">✕</button></div>`).join('')}
@@ -154,8 +161,8 @@ function tickWo(){if(!run)return;const now=Date.now();if(!run.paused)run.el+=(no
   const S=run.w.s,tot=S.reduce((a,x)=>a+x[0]*60,0);let acc=0,k=S.length-1;for(let j=0;j<S.length;j++){if(run.el<acc+S[j][0]*60){k=j;break}acc+=S[j][0]*60}
   if(run.el>=tot){$('woNow').textContent='Готово 🎉 Качвам в Strava…';$('woNext').textContent='';$('woBar').style.width='100%';run=null;setTimeout(()=>{if(rec&&rec.p.length>=30)$('recUp').onclick()},1500);return}
   if(k!==run.step){run.step=k;setLvl(S[k][1],true);if(navigator.vibrate)navigator.vibrate(300)}
-  const left=acc+S[k][0]*60-run.el;$('woNow').textContent=`Степен ${S[k][1]} · още ${mmss(left)}`;
-  $('woNext').textContent=S[k+1]?`След това: ${S[k+1][0]} мин @ ${S[k+1][1]}`:'Последна стъпка';$('woBar').style.width=(run.el/tot*100)+'%';setTimeout(tickWo,500)}
+  const left=acc+S[k][0]*60-run.el;$('woNow').textContent=`Степен ${S[k][1]} · още ${mmss(left)}`+(S[k][2]?` · ${S[k][2]}`:'');
+  $('woNext').textContent=S[k+1]?`След това: ${S[k+1][0]} мин @ ${S[k+1][1]}`+(S[k+1][2]?` (${S[k+1][2]})`:''):'Последна стъпка';$('woBar').style.width=(run.el/tot*100)+'%';setTimeout(tickWo,500)}
 $('woPause').onclick=()=>{if(!run)return;run.paused=!run.paused;$('woPause').textContent=run.paused?'Продължи':'Пауза'};
 $('woStop').onclick=()=>{run=null;$('woRun').classList.add('hide');$('woList').classList.remove('hide')};
 
