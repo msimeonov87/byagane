@@ -213,27 +213,30 @@ function drawShare(){const el=document.getElementById('share');if(!el)return;if(
   el.innerHTML=`<details class="card"><summary style="cursor:pointer"><b>📸 Картинка с резултата</b> <span class="mute">· за Instagram, Facebook, Strava</span></summary>
   <p class="mute" style="margin:8px 0">Отзад е картата на бягането, а ако искаш – сложи своя снимка. Всичко става на телефона, нищо не се качва.</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><label class="btn" style="cursor:pointer">🖼 Избери снимка<input id="shfile" type="file" accept="image/*" style="display:none"></label><button class="btn" id="shnone">🗺 С карта</button></div>
-  <canvas id="shcv" width="1080" height="1350" style="width:100%;max-width:420px;border-radius:12px;display:block"></canvas>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px" id="shfmt"><span class="mute" style="align-self:center">Формат:</span><button class="btn" data-f="story">Story 9:16</button><button class="btn" data-f="post">Пост 4:5</button><button class="btn" data-f="sq">Квадрат</button></div>
+  <canvas id="shcv" width="1080" height="1920" style="width:100%;max-width:360px;border-radius:12px;display:block"></canvas>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" id="shshare">📤 Сподели</button><button class="btn" id="shdl">⬇ Изтегли</button></div><p id="shmsg" class="mute" style="margin:6px 0 0"></p></details>`;
   el.querySelector('details').addEventListener('toggle',e=>{if(e.target.open)renderShare()});
   document.getElementById('shfile').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;const im=new Image();im.onload=()=>{SHPHOTO=im;renderShare()};im.src=URL.createObjectURL(f)};
   document.getElementById('shnone').onclick=()=>{SHPHOTO=null;renderShare()};
+  document.getElementById('shfmt').onclick=e=>{const b=e.target.closest('button');if(!b)return;SHFMT=b.dataset.f;try{localStorage.setItem('shfmt',SHFMT)}catch(_){}renderShare()};
   // ако плочките на картата „замърсят“ платното (браузърът ги е взел без CORS), картинката се прави без картата
-  const blob=async()=>{const cv=document.getElementById('shcv'),tb=()=>new Promise((r,x)=>{try{cv.toBlob(b=>b?r(b):x(new Error('празно')),'image/jpeg',0.92)}catch(e){x(e)}});
+  const blob=async()=>{if(SHC)return SHC;const cv=document.getElementById('shcv'),tb=()=>new Promise((r,x)=>{try{cv.toBlob(b=>b?r(b):x(new Error('празно')),'image/jpeg',0.92)}catch(e){x(e)}});
     try{return await tb()}catch(e){SHNOMAP=true;renderShare();document.getElementById('shmsg').textContent='Картата не можа да влезе в картинката – затова е без нея.';return await tb()}},fname=()=>'misho-'+new Date(SHARE.start||NOW()).toISOString().slice(0,10)+'.jpg';
   const b64=b=>new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(b)});
-  document.getElementById('shdl').onclick=async()=>{let b;try{b=await blob()}catch(e){document.getElementById('shmsg').textContent='Не се получи: '+e.message;return}if(window.MishoApp){MishoApp.saveImage(await b64(b),fname());return}const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=fname();document.body.appendChild(a);a.click();a.remove()};
-  document.getElementById('shshare').onclick=async()=>{let b;try{b=await blob()}catch(e){document.getElementById('shmsg').textContent='Не се получи: '+e.message;return}if(window.MishoApp){MishoApp.shareImage(await b64(b),fname());return}const f=new File([b],fname(),{type:'image/jpeg'}),m=document.getElementById('shmsg');
+  document.getElementById('shdl').onclick=async()=>{document.getElementById('shmsg').textContent=SHC?'':'Подготвям картинката…';let b;try{b=await blob()}catch(e){document.getElementById('shmsg').textContent='Не се получи: '+e.message;return}if(window.MishoApp){MishoApp.saveImage(SHC64||await b64(b),fname());return}const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=fname();document.body.appendChild(a);a.click();a.remove()};
+  document.getElementById('shshare').onclick=async()=>{document.getElementById('shmsg').textContent=SHC?'':'Подготвям картинката…';let b;try{b=await blob()}catch(e){document.getElementById('shmsg').textContent='Не се получи: '+e.message;return}if(window.MishoApp){MishoApp.shareImage(SHC64||await b64(b),fname());return}const f=new File([b],fname(),{type:'image/jpeg'}),m=document.getElementById('shmsg');
     if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]})}catch(e){if(e.name!=='AbortError'){m.textContent='Споделянето не стана – изтеглям картинката.';document.getElementById('shdl').click()}}}else m.textContent='Този браузър не може да споделя направо – натисни „Изтегли“ и я сподели от галерията.'}}
-const SHT={};let shTimer=0,SHNOMAP=false;
+const SHT={};let shTimer=0,SHNOMAP=false,SHFMT=(()=>{try{return localStorage.getItem('shfmt')||'story'}catch(e){return 'story'}})();
 function shTile(u){let t=SHT[u];if(!t){t=SHT[u]=new Image();t.crossOrigin='anonymous';t.ok=false;t.onload=()=>{t.ok=true;clearTimeout(shTimer);shTimer=setTimeout(renderShare,120)};t.onerror=()=>{t.bad=true};t.src=u}return t}
-function renderShare(){const cv=document.getElementById('shcv');if(!cv||!SHARE)return;const g=cv.getContext('2d'),W=1080,H=1350;
+function renderShare(){const cv=document.getElementById('shcv');if(!cv||!SHARE)return;const DM={story:[1080,1920],post:[1080,1350],sq:[1080,1080]}[SHFMT]||[1080,1920];if(cv.width!==DM[0]||cv.height!==DM[1]){cv.width=DM[0];cv.height=DM[1]}const g=cv.getContext('2d'),W=DM[0],H=DM[1];
+  for(const b of document.querySelectorAll('#shfmt button'))b.style.outline=b.dataset.f===SHFMT?'2px solid #ffd60a':'';
   g.fillStyle='#14161a';g.fillRect(0,0,W,H);
   // следата в проекция Меркатор (като картата), вписана в горната част
   const P=TRACK,mx=lon=>(lon+180)/360*256,my=lat=>{const r=lat*Math.PI/180;return (1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*256};
   let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
   const XY=P.map(p=>{const x=mx(p[1]),y=my(p[0]);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);return [x,y]});
-  const bx=90,by=110,bw=W-180,bh=H*0.52;let sc=Math.min(bw/Math.max(1e-9,x1-x0),bh/Math.max(1e-9,y1-y0));sc=Math.min(sc,256*Math.pow(2,17));
+  const bx=90,by=H>1500?230:(H>1200?110:80),bw=W-180,bh=Math.max(300,H-440-by);let sc=Math.min(bw/Math.max(1e-9,x1-x0),bh/Math.max(1e-9,y1-y0));sc=Math.min(sc,256*Math.pow(2,17));
   const ox=bx+(bw-(x1-x0)*sc)/2,oy=by+(bh-(y1-y0)*sc)/2,X=x=>ox+(x-x0)*sc,Y=y=>oy+(y-y0)*sc;
   if(SHPHOTO){const r=Math.max(W/SHPHOTO.width,H/SHPHOTO.height),w=SHPHOTO.width*r,h=SHPHOTO.height*r;g.drawImage(SHPHOTO,(W-w)/2,(H-h)/2,w,h)}
   else{ // карта отзад (OpenStreetMap, цветна)
@@ -257,7 +260,9 @@ function renderShare(){const cv=document.getElementById('shcv');if(!cv||!SHARE)r
   g.font='36px '+F;g.fillStyle='rgba(255,255,255,.8)';g.fillText(new Intl.DateTimeFormat('bg-BG',{day:'numeric',month:'long',year:'numeric'}).format(SHARE.start||NOW())+' · Мишо',80,H-275);
   const st=[[(Math.round(SHARE.km*100)/100).toFixed(2).replace('.',','),'км'],[hms(SHARE.sec),'време'],[hms(SHARE.sec/SHARE.km).replace(/^0:0?/,''),'мин/км']],cw=(W-160)/3;
   st.forEach(([v,l],i)=>{const x=80+i*cw;g.fillStyle='#ffd60a';g.font='700 68px '+F;g.fillText(v,x,H-160,cw-24);g.fillStyle='rgba(255,255,255,.75)';g.font='34px '+F;g.fillText(l,x,H-112)});
-  g.fillStyle='rgba(255,255,255,.55)';g.font='28px '+F;g.fillText('misho.backyard-ultra.bg',80,H-50)}
+  g.fillStyle='rgba(255,255,255,.55)';g.font='28px '+F;g.fillText('misho.backyard-ultra.bg',80,H-50);shCache()}
+// готовата картинка се пази, за да тръгне споделянето веднага при натискане
+let SHC=null,SHC64=null,shCT=0;function shCache(){SHC=SHC64=null;clearTimeout(shCT);shCT=setTimeout(()=>{const cv=document.getElementById('shcv');try{cv.toBlob(b=>{if(!b)return;SHC=b;if(window.MishoApp){const fr=new FileReader();fr.onload=()=>{SHC64=fr.result};fr.readAsDataURL(b)}},'image/jpeg',0.92)}catch(e){if(!SHNOMAP){SHNOMAP=true;renderShare()}}},350)}
 function drawMap(j,cps,kmNow,live){
   if(!window.L)return;const el=document.getElementById('map');
   if(TEST||RUN)j.route=null;
