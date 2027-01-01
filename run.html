@@ -359,7 +359,7 @@ function drawSplits(j){const el=document.getElementById('splits');if(!el||DEMO)r
   const pz=(a,b)=>PZ.reduce((s,[x,y])=>s+Math.max(0,Math.min(b,y)-Math.max(a,x)),0);
   // GPS следата обикновено е малко по-дълга от разстоянието на часовника – километрите се мерят по часовника (GPS разстоянието се мащабира), за да съвпаднат с общото време
   const kmW=j.detail&&j.detail.km!=null?+j.detail.km:0,kmG=j.gpsKm||M.length*st,R=kmW>0.5&&kmG>0?kmG/kmW:1,fin=j.detail&&+j.detail.status===4;
-  const tAt=dk=>{const x=dk/st,i=Math.floor(x),f=x-i;if(x<=0)return t0;if(i>=M.length)return null;const a=i?M[i-1]:t0,b=M[i];if(f<1e-9)return a;if(b==null)return null;return a+(b-a)*f};
+  const tEnd=(v=>v>1e12?v/1000:v)(+(j.updated||0)),tAt=dk=>{const x=dk/st,i=Math.floor(x),f=x-i;if(x<=0)return t0;if(i>=M.length){const da=M.length*st,a=M.length?M[M.length-1]:t0;if(!tEnd||tEnd<=a||kmG<=da)return null;return dk>=kmG?tEnd:a+(tEnd-a)*(dk-da)/(kmG-da)}const a=i?M[i-1]:t0,b=M[i];if(f<1e-9)return a;if(b==null)return null;return a+(b-a)*f};
   const n=kmW>0.5?Math.floor(kmW+1e-9):Math.floor(M.length/per),k=n+':'+M[M.length-1]+':'+kmW+':'+JSON.stringify(PZ);if(k===SPK)return;SPK=k;let prev=t0,best=1e9;const S=[],B=[];
   for(let i=1;i<=n;i++){const t=tAt(i*R);if(t==null)break;const d=t-prev-pz(prev,t);S.push([i,d,t-t0-pz(t0,t)]);B.push({i,a:prev,b:t});if(d<best)best=d;prev=t}
   if(fin&&j.detail.sec&&S.length===n){const fr=Math.round((kmW-n)*100)/100,c0=S.length?S[S.length-1][2]:0,d=+j.detail.sec-c0;if(fr>=0.01&&d>0)S.push([n+fr,d/fr,+j.detail.sec,fr])}
