@@ -218,11 +218,14 @@ function drawShare(){const el=document.getElementById('share');if(!el)return;if(
   el.querySelector('details').addEventListener('toggle',e=>{if(e.target.open)renderShare()});
   document.getElementById('shfile').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;const im=new Image();im.onload=()=>{SHPHOTO=im;renderShare()};im.src=URL.createObjectURL(f)};
   document.getElementById('shnone').onclick=()=>{SHPHOTO=null;renderShare()};
-  const blob=()=>new Promise(r=>document.getElementById('shcv').toBlob(r,'image/jpeg',0.92)),fname=()=>'misho-'+new Date(SHARE.start||NOW()).toISOString().slice(0,10)+'.jpg';
-  document.getElementById('shdl').onclick=async()=>{const b=await blob(),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=fname();document.body.appendChild(a);a.click();a.remove()};
-  document.getElementById('shshare').onclick=async()=>{const b=await blob(),f=new File([b],fname(),{type:'image/jpeg'}),m=document.getElementById('shmsg');
-    if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]})}catch(e){}}else m.textContent='Този браузър не може да споделя направо – натисни „Изтегли“ и я сподели от галерията.'}}
-const SHT={};let shTimer=0;
+  // ако плочките на картата „замърсят“ платното (браузърът ги е взел без CORS), картинката се прави без картата
+  const blob=async()=>{const cv=document.getElementById('shcv'),tb=()=>new Promise((r,x)=>{try{cv.toBlob(b=>b?r(b):x(new Error('празно')),'image/jpeg',0.92)}catch(e){x(e)}});
+    try{return await tb()}catch(e){SHNOMAP=true;renderShare();document.getElementById('shmsg').textContent='Картата не можа да влезе в картинката – затова е без нея.';return await tb()}},fname=()=>'misho-'+new Date(SHARE.start||NOW()).toISOString().slice(0,10)+'.jpg';
+  const b64=b=>new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(b)});
+  document.getElementById('shdl').onclick=async()=>{let b;try{b=await blob()}catch(e){document.getElementById('shmsg').textContent='Не се получи: '+e.message;return}if(window.MishoApp){MishoApp.saveImage(await b64(b),fname());return}const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=fname();document.body.appendChild(a);a.click();a.remove()};
+  document.getElementById('shshare').onclick=async()=>{let b;try{b=await blob()}catch(e){document.getElementById('shmsg').textContent='Не се получи: '+e.message;return}if(window.MishoApp){MishoApp.shareImage(await b64(b),fname());return}const f=new File([b],fname(),{type:'image/jpeg'}),m=document.getElementById('shmsg');
+    if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]})}catch(e){if(e.name!=='AbortError'){m.textContent='Споделянето не стана – изтеглям картинката.';document.getElementById('shdl').click()}}}else m.textContent='Този браузър не може да споделя направо – натисни „Изтегли“ и я сподели от галерията.'}}
+const SHT={};let shTimer=0,SHNOMAP=false;
 function shTile(u){let t=SHT[u];if(!t){t=SHT[u]=new Image();t.crossOrigin='anonymous';t.ok=false;t.onload=()=>{t.ok=true;clearTimeout(shTimer);shTimer=setTimeout(renderShare,120)};t.onerror=()=>{t.bad=true};t.src=u}return t}
 function renderShare(){const cv=document.getElementById('shcv');if(!cv||!SHARE)return;const g=cv.getContext('2d'),W=1080,H=1350;
   g.fillStyle='#14161a';g.fillRect(0,0,W,H);
@@ -238,7 +241,7 @@ function renderShare(){const cv=document.getElementById('shcv');if(!cv||!SHARE)r
     const tx0=Math.floor((x0+(0-ox)/sc)/256*n),tx1=Math.floor((x0+(W-ox)/sc)/256*n),ty0=Math.floor((y0+(0-oy)/sc)/256*n),ty1=Math.floor((y0+(H-oy)/sc)/256*n);
     if(hasF)g.filter='brightness(.85) saturate(1.15)';
     for(let tx=tx0;tx<=tx1;tx++)for(let ty=ty0;ty<=ty1;ty++){if(ty<0||ty>=n)continue;const xx=((tx%n)+n)%n;
-      const t=shTile('https://tile.openstreetmap.org/'+z+'/'+xx+'/'+ty+'.png');
+      const t=SHNOMAP?{bad:true}:shTile('https://tile.openstreetmap.org/'+z+'/'+xx+'/'+ty+'.png?s=1');
       if(t.ok)g.drawImage(t,X(tx*256/n),Y(ty*256/n),ts+1,ts+1)}
     if(hasF)g.filter='none';
     g.fillStyle='rgba(20,22,26,.12)';g.fillRect(0,0,W,H);
