@@ -164,7 +164,7 @@ $('woNew').onclick=()=>edit(null);
 $('weCancel').onclick=()=>{$('woEdit').classList.add('hide');$('woList').classList.remove('hide')};
 $('weSave').onclick=()=>{ed.n=$('weName').value.trim()||'Тренировка';ed.s=ed.s.filter(x=>x[0]>0&&x[1]>0);const w={n:ed.n,s:ed.s};if(ed.i==null)wos.push(w);else wos[ed.i]=w;LS.set('veloWos',wos);woList();$('weCancel').onclick()};
 $('weDel').onclick=()=>{wos.splice(ed.i,1);LS.set('veloWos',wos);woList();$('weCancel').onclick()};
-function startWo(i){if(!cp){msg('Първо свържи колелото.');return}const w=wos[i];run={w,el:0,last:Date.now(),paused:false,step:-1};
+function startWo(i){if(!cp){msg('Първо свържи колелото.');return}if(rec&&rec.d<30){rec=null;LS.set('veloRec',null)}const w=wos[i];run={w,el:0,last:Date.now(),paused:false,step:-1};
   $('woName').textContent=w.n;$('woList').classList.add('hide');$('woRun').classList.remove('hide');$('woPause').textContent='Пауза';tickWo()}
 function tickWo(){if(!run)return;const now=Date.now();if(!run.paused)run.el+=(now-run.last)/1000;run.last=now;
   const S=run.w.s,tot=S.reduce((a,x)=>a+x[0]*60,0);let acc=0,k=S.length-1;for(let j=0;j<S.length;j++){if(run.el<acc+S[j][0]*60){k=j;break}acc+=S[j][0]*60}
@@ -239,7 +239,7 @@ function countdown(){const L0=lvl;setLvl(L0,true);rideOn();let n=10;$('cdnN').te
     clearInterval(cdT);cdT=null;$('cdn').classList.add('hide');if(navigator.vibrate)navigator.vibrate([200,100,400]);
     // старт директно на избраната степен: „степента на равното“ се нагласява така, че на сегашния наклон да е точно L0
     const k=+$('df').value/100,g0=gradeAt(trk.t.p,trk.d);if(!sim){$('bs').value=Math.max(1,Math.min(MAX,Math.round(L0-g0*k)));upd();trk.sent=L0}else trk.sent=null;
-    trk.started=true;trk.on=true;trk.lastT=Date.now();trk.lastDist=live.dist;trk.sentAt=Date.now();$('tkGo').textContent='Пауза';tickTk();hudUpd()},1000)}
+    if(rec&&rec.d<30){rec=null;LS.set('veloRec',null)}trk.started=true;trk.on=true;trk.lastT=Date.now();trk.lastDist=live.dist;trk.sentAt=Date.now();$('tkGo').textContent='Пауза';tickTk();hudUpd()},1000)}
 $('tkGo').onclick=()=>{if(cdT)return;if(cp&&trk.t&&!trk.on&&!trk.started){countdown();return}if(!cp){msg('Първо свържи колелото.');$('tkMode').innerHTML='<b style="color:#ff7a59">Колелото не е свързано.</b> Натисни жълтия бутон „Свържи“ най-горе и избери колелото от списъка, после пак „Старт“.';scrollTo({top:0,behavior:'smooth'});if(navigator.vibrate)navigator.vibrate(200);return}if(!trk.t)return;$('fol').checked=true;trk.on=!trk.on;trk.lastT=Date.now();trk.lastDist=live.dist;$('tkGo').textContent=trk.on?'Пауза':'Продължи';if(trk.on){tickTk();if(!document.body.classList.contains('ride'))rideOn()}hudUpd()};
 $('tkStop').onclick=()=>{trk.on=false;trk.started=false;trk.d=0;trk.up=0;trk.lastE=null;$('tkGo').textContent='Старт';if(cp&&sim)setGrade(0);if(trk.t){$('tkProf').innerHTML=prof(trk.t,0);moveMap(trk.t,0)}};
 function tickTk(){if(!trk.on)return;const now=Date.now(),dt=(now-trk.lastT)/1000;trk.lastT=now;
@@ -264,7 +264,7 @@ function recName(){if(mode==='trk'&&trk.t)return 'Вело · '+trk.t.n;if(run)r
 function recUI(){if(!rec){$('recT').textContent='Запис';$('recS').textContent='Записът тръгва сам, щом завъртиш педалите.';$('recUp').disabled=true;return}
   const P=rec.p,el=P.length?(P[P.length-1][0]-rec.s)/1000:0;$('recT').textContent='⏺ '+rec.n;$('recS').textContent=mmss(el)+' · '+f1(rec.d/1000)+' км'+(P.length?' · ср. '+Math.round(P.reduce((a,x)=>a+x[1],0)/P.length)+' W':'');$('recUp').disabled=P.length<30}
 setInterval(()=>{if(!cp)return;const now=Date.now();
-  if(!rec&&(live.spd>0||live.cad>0)){rec={s:now,n:recName(),d:0,p:[]};recPrev=live.dist}
+  if(!rec&&(live.cad>=20||live.spd>=3)){rec={s:now,n:recName(),d:0,p:[]};recPrev=live.dist}
   if(!rec)return;if(rec.n==='Вело'&&recName()!=='Вело')rec.n=recName();
   let dd;if(live.dist!=null&&recPrev!=null&&live.dist>=recPrev&&live.dist-recPrev<200)dd=live.dist-recPrev;else dd=live.spd/3.6;recPrev=live.dist;rec.d+=dd;
   const alt=mode==='trk'&&trk.t?Math.round(eleAt(trk.t.p,trk.d)*10)/10:null;
