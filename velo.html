@@ -204,8 +204,8 @@ $('recUp').onclick=async()=>{if(!rec)return;const r=rec;$('recUp').disabled=true
   catch(e){$('recS').textContent='Не се качи: '+e.message;$('recUp').disabled=false;$('recDl').classList.remove('hide')}};
 $('recDl').onclick=()=>{if(!rec)return;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([tcx(rec)],{type:'application/xml'}));a.download='velo-'+new Date(rec.s).toISOString().slice(0,16).replace(/[:T]/g,'-')+'.tcx';a.click()};
 async function stStatus(){if(!KEY){$('stS').textContent='Отвори веднъж приложението „Бягане“ на този телефон, за да се свърже Вело със сървъра.';return}
-  try{const j=await(await fetch(SRV+'/api/strava-status?k='+encodeURIComponent(KEY))).json();
-    $('stS').innerHTML=j.linked?'Strava: свързана ✓ '+(j.athlete||''):'<a href="'+SRV+'/strava?k='+encodeURIComponent(KEY)+'" style="color:#ffd60a">Свържи Strava</a> – еднократно, за да се качват каранията автоматично.'}catch(e){$('stS').textContent='Няма връзка със сървъра.'}}
+  try{const rs=await fetch(SRV+'/api/strava-status?k='+encodeURIComponent(KEY));if(rs.status===404){$('stS').textContent='Сървърът е стара версия – обнови го до v=18, за да се появи „Свържи Strava“.';return}const j=await rs.json();
+    $('stS').innerHTML=j.linked?'Strava: свързана ✓ '+(j.athlete||''):'<a href="'+SRV+'/strava?k='+encodeURIComponent(KEY)+'" style="display:block;text-align:center;background:#fc4c02;color:#fff;border-radius:12px;padding:10px;text-decoration:none;font-weight:700">🔗 Свържи Strava</a><span>Еднократно – после каранията се качват сами.</span>'}catch(e){$('stS').textContent='Няма връзка със сървъра.'}}
 if(rec&&rec.p&&rec.p.length)$('recS').textContent='Има незавършен запис – можеш да го качиш.';recUI();if(rec&&rec.p&&rec.p.length>=30)$('recUp').disabled=false;stStatus();
 
 </script></body></html>
