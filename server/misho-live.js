@@ -71,8 +71,11 @@ function runsHtml(key) {
 <h1>Моите бягания</h1><p class=m>Последните ${L.length} бягания с проследяване – следата, километрите, снимките и съобщенията. Вижда ги само ти.</p>
 ${L.map(r => `<a class=r href="/?${r.race ? 'race=' + encodeURIComponent(r.race) + '&' : ''}run=${r.id}&id=${encodeURIComponent(key)}"><b>${r.race ? '🏁 ' + e(r.race) : 'Бягане'}</b> · ${(+r.km).toFixed(2).replace('.', ',')} км · ${hmsS(r.sec)}<div class=m>${d(r.s0)}${r.photos ? ' · 📷 ' + r.photos : ''}</div></a>`).join('') || '<p class=m>Още няма завършени бягания. Бягането се записва тук, когато започне следващото.</p>'}`;
 }
-function fresh(extra) { return Object.assign({ trip: '', s0: 0, start: 0, mf: '', b: 0, rest: '', raw: [], simp: [], cum: 0, prev: null, marks: [], t0: 0, lt: 0, rev: 0, cov: [], covP: [] }, extra || {}); }
+function fresh(extra) { return Object.assign({ covW: [], trip: '', s0: 0, start: 0, mf: '', b: 0, rest: '', raw: [], simp: [], cum: 0, prev: null, marks: [], t0: 0, lt: 0, rev: 0, cov: [], covP: [] }, extra || {}); }
 if (!st.covP) st.covP = [];
+if (!st.covW) st.covW = [];
+// чии точки са с предимство, когато ги има и от двете: 'watch' (по подразбиране от 01.01.2027 – часовникът; телефонът е само резерва, ако часовникът не праща) или 'phone'
+const watchFirst = () => (cfg.prefer || 'watch') !== 'phone';
 let phone = readJ('phone.json', {});   // последното от телефона: t (сек), batt (%), acc, at (ms)
 let core = readJ('core.json', {});   // последното от COROS: status, detail, start…
 let dirty = false;
@@ -293,9 +296,11 @@ function mergeIv(iv, gap) { iv.sort((x, y) => x[0] - y[0]); const m = []; iv.for
 const inIv = (iv, t, pad) => iv.some(c => t >= c[0] - pad && t <= c[1] + pad);
 /** Смята всичко отначало от точките (при вмъкнати по-стари точки или смяна на източника). */
 function rebuild(all) {
-  all = all.filter(p => !st.s0 || p[2] >= st.s0).sort((a, b) => a[2] - b[2]).filter((p, i, a) => !i || p[2] > a[i - 1][2]);
+  const wf = watchFirst();   // при еднакъв час остава точката от източника с предимство
+  all = all.filter(p => !st.s0 || p[2] >= st.s0).sort((a, b) => a[2] - b[2] || (wf ? (a[3] ? 1 : 0) - (b[3] ? 1 : 0) : (b[3] ? 1 : 0) - (a[3] ? 1 : 0))).filter((p, i, a) => !i || p[2] > a[i - 1][2]);
   // телефонът е с предимство: точките от часовника, където има и от телефона, отпадат (иначе следата „зиг-загва“ и км растат)
-  if (st.covP.length) all = all.filter(p => p[3] || !inIv(st.covP, p[2], 90));
+  if (watchFirst()) { if (st.covW && st.covW.length) all = all.filter(p => !p[3] || !inIv(st.covW, p[2], 90)); }
+  else if (st.covP.length) all = all.filter(p => p[3] || !inIv(st.covP, p[2], 90));
   st.raw = all; st.rev++;
   if (!all.length) { st.cum = 0; st.prev = null; st.marks = []; st.simp = []; st.t0 = 0; st.lt = 0; return; }
   st.t0 = all[0][2]; const o = { cum: 0, prev: null, marks: [], t0: st.t0 }; addDistance(o, all);
@@ -306,13 +311,19 @@ function addPts(pts, src) {
   const isP = src === 'p';
   pts = pts.map(p => isP ? [p[0], p[1], p[2], 1] : [p[0], p[1], p[2]]);
   pts = pts.filter(p => !st.s0 || p[2] >= st.s0).sort((a, b) => a[2] - b[2]).filter((p, i, a) => !i || p[2] > a[i - 1][2]);
-  if (!isP && st.covP.length) pts = pts.filter(p => !inIv(st.covP, p[2], 90));
+  if (!isP && st.covP.length && !watchFirst()) pts = pts.filter(p => !inIv(st.covP, p[2], 90));
+  if (isP && watchFirst() && st.covW && st.covW.length) pts = pts.filter(p => !inIv(st.covW, p[2], 90));   // там, където вече има точки от часовника, телефонът не се ползва
   if (!pts.length) return false;
   let again = false;
+  if (!isP && watchFirst()) {   // точките от часовника идват на партиди – изместват вече записаните от телефона за същото време
+    const iv = []; let a = null; pts.forEach(p => { if (a && p[2] - a[1] <= 120) a[1] = p[2]; else { a = [p[2], p[2]]; iv.push(a); } });
+    st.covW = mergeIv((st.covW || []).concat(iv), 120);
+    if (st.raw.some(q => q[3] && inIv(iv, q[2], 90))) again = true;
+  }
   if (isP) {
     const iv = []; let a = null; pts.forEach(p => { if (a && p[2] - a[1] <= 120) a[1] = p[2]; else { a = [p[2], p[2]]; iv.push(a); } });
     st.covP = mergeIv(st.covP.concat(iv), 120);
-    if (st.raw.some(q => !q[3] && inIv(iv, q[2], 90))) again = true;   // вече има точки от часовника за това време – махат се
+    if (!watchFirst() && st.raw.some(q => !q[3] && inIv(iv, q[2], 90))) again = true;   // (режим „телефон“) вече има точки от часовника за това време – махат се
   }
   const covered = t => st.cov.some(c => t >= c[0] && t <= c[1]);
   const old = pts.filter(p => p[2] <= st.lt && !covered(p[2])), nw = pts.filter(p => p[2] > st.lt);
