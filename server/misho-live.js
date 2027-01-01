@@ -895,6 +895,7 @@ async function stravaToken() {
 async function stravaUpload(o) {
   const tok = await stravaToken(), fd = new FormData();
   fd.append('file', new Blob([o.tcx], { type: 'application/xml' }), 'velo.tcx'); fd.append('data_type', 'tcx'); fd.append('name', String(o.name || 'Вело').slice(0, 100)); fd.append('trainer', '1');
+  if (o.desc) fd.append('description', String(o.desc).slice(0, 2000));
   if (o.ext) fd.append('external_id', String(o.ext).slice(0, 60));
   const r = await fetch('https://www.strava.com/api/v3/uploads', { method: 'POST', headers: { Authorization: 'Bearer ' + tok }, body: fd }), j = await r.json();
   if (!j.id) throw new Error('Strava: ' + (j.error || j.message || r.status));

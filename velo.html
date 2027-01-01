@@ -51,6 +51,7 @@ body.ride #cbub{display:none}
 <div class="row" style="margin-top:8px"><button class="pri" id="recUp" disabled>⏹ Край на карането</button><button id="recX" class="hide" style="flex:0 0 auto">🗑 Изтрий записа</button></div>
 <label class="mu" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="autoUp" style="width:auto"> Качвай автоматично в Strava при край</label>
 <div class="mu" id="stS" style="margin-top:6px"></div></div>
+<div class="card hide" id="todayBox"><div class="row"><div><span class="mu">Днес по план</span><div class="now" id="todayN"></div><div class="mu" id="todayS"></div></div><button class="pri" id="todayGo" style="flex:0 0 auto">▶ Старт</button></div></div>
 <div class="card" id="ridesBox"><h3 style="margin-top:0">Моите карания</h3><div id="rides" class="mu">Още няма карания.</div></div>
 <div class="tabs" id="tabs"><button data-m="man" aria-pressed="true">Ръчно</button><button data-m="wo">Тренировка</button><button data-m="trk">Трак (GPX)</button></div>
 
@@ -71,13 +72,13 @@ body.ride #cbub{display:none}
   </div>
 </section>
 
-<div class="mu" id="ver" style="text-align:center;font-size:12px;order:99">Версия 01.01 18:23</div>
+<div class="mu" id="ver" style="text-align:center;font-size:12px;order:99">Версия 01.01 21:15</div>
 <section id="m-trk" class="card hide">
   <div id="tkPick"><h3>Тракове</h3><div class="list" id="tkItems"></div>
     <button class="pri" id="tkUp" style="width:100%">+ Качи GPX (може няколко наведнъж)</button><input type="file" id="tkFile" multiple accept=".gpx,application/gpx+xml,application/xml,text/xml" class="hide"></div>
   <div id="tkRun" class="hide">
     <div class="row"><div class="now" id="tkName"></div><button id="tkBack" style="flex:0 0 auto">☰ Друг трак</button></div>
-    <div id="map"></div><div class="row"><label class="mu" style="flex:0 0 auto"><input type="checkbox" id="fol" checked style="width:auto"> следвай ме</label><span class="mu" id="mapNote"></span><button id="bigMap" style="flex:0 0 auto;padding:6px 10px">⤢ Цял екран</button></div><div id="tkProf"></div>
+    <div id="tkRes" class="row hide" style="margin:6px 0"><button class="pri" id="tkResGo">▶ Продължи</button><button id="tkResNo">↺ Отначало</button></div><div id="map"></div><div class="row"><label class="mu" style="flex:0 0 auto"><input type="checkbox" id="fol" checked style="width:auto"> следвай ме</label><span class="mu" id="mapNote"></span><button id="bigMap" style="flex:0 0 auto;padding:6px 10px">⤢ Цял екран</button></div><div id="tkProf"></div>
     <div class="st" style="margin-top:6px"><div><span class="mu">Наклон</span><b id="tkG">–</b></div><div><span class="mu">Минати</span><b id="tkD">0,0</b></div><div><span class="mu">Остават</span><b id="tkR">–</b></div><div><span class="mu">Изкачено</span><b id="tkE">0 м</b></div></div>
     <div style="margin-top:10px"><div class="row"><span class="mu">Трудност</span><b id="dfV" style="flex:0 0 auto">50%</b></div><input type="range" id="df" min="10" max="100" step="10" value="50" style="padding:0"></div>
     <div id="baseBox" style="margin-top:6px"><div class="row"><span class="mu">Степен на равното</span><b id="bsV" style="flex:0 0 auto">3</b></div><input type="range" id="bs" min="1" max="15" step="1" value="3" style="padding:0"></div>
@@ -101,6 +102,13 @@ const $=id=>document.getElementById(id),msg=t=>$('msg').textContent=t;
 const LS={get:(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let MAX=15,scale=10,cp=null,sim=false,canRes=true,rng=null,devInfo='',fmt=+(localStorage.getItem('veloFmt')||0),lastRes=null,busy=Promise.resolve(),wake=null,t0=0,lvl=LS.get('veloLvl',2),mode='man';
 let live={spd:0,dist:null,pw:0,cad:0};
+// звук (таблетът често не вибрира)
+let AC=null;function beep(f=880,ms=140,n=1){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();for(let i=0;i<n;i++){const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime+i*(ms/1000+0.08);o.frequency.value=f;o.connect(g);g.connect(AC.destination);g.gain.setValueAtTime(0.25,t);g.gain.exponentialRampToValueAtTime(0.001,t+ms/1000);o.start(t);o.stop(t+ms/1000+0.02)}}catch(e){}}
+addEventListener('pointerdown',()=>{try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume()}catch(e){}},{once:true});
+// движиш ли се (за автопаузата)
+const moving=()=>live.cad>=10||(mode!=='trk'&&live.spd>=2);
+// виртуална скорост от ватовете и наклона (като Kinomap/Zwift): 78 кг + 10 кг колело, гуми 0,004, въздух CdA 0,32
+function vSpeed(P,gPct){if(!(P>0))return 0;const m=88,g=9.81,th=Math.atan(gPct/100),F=m*g*(0.004*Math.cos(th)+Math.sin(th)),need=v=>F*v+0.6*0.32*v*v*v;let lo=0,hi=25;for(let i=0;i<40;i++){const mid=(lo+hi)/2;need(mid)>P?hi=mid:lo=mid}return Math.min(lo,19.4)*3.6}
 const f1=x=>(+x).toFixed(1).replace('.',','),mmss=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 
 function write(b){busy=busy.then(()=>cp&&(cp.writeValueWithResponse?cp.writeValueWithResponse(new Uint8Array(b)):cp.writeValue(new Uint8Array(b)))).catch(e=>msg('Грешка: '+e.message));return busy}
@@ -138,7 +146,7 @@ function sendRes(n){lastRes=n;if(useSimForLevel){const g=(n-3)*1.5;return setGra
 async function setLvl(n,quiet){n=Math.max(1,Math.min(MAX,Math.round(n)));lvl=n;$('lv').textContent=n;for(const b of $('grid').children)b.classList.toggle('on',+b.dataset.l===n);
   if(!quiet)LS.set('veloLvl',n);if(cp)await sendRes(n)}
 async function setGrade(g){if(!cp)return;const v=Math.round(g*100);await write([0x11,0,0,v&255,(v>>8)&255,40,51])}
-setInterval(()=>{$('tm').textContent=rec&&rec.p&&rec.p.length?mmss((rec.p[rec.p.length-1][0]-rec.s)/1000):'0:00'},1000);
+setInterval(()=>{$('tm').textContent=rec?mmss(rec.mv||0)+(rec.paused?' ⏸':''):'0:00'},1000);
 document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&cp)try{wake=await navigator.wakeLock.request('screen')}catch(e){}});
 
 function grid(){$('grid').innerHTML=Array.from({length:MAX},(_,i)=>`<button ${cp?'':'disabled'} data-l="${i+1}">${i+1}</button>`).join('')}
@@ -171,10 +179,10 @@ $('weSave').onclick=()=>{ed.n=$('weName').value.trim()||'Тренировка';e
 $('weDel').onclick=()=>{wos.splice(ed.i,1);LS.set('veloWos',wos);woList();$('weCancel').onclick()};
 function startWo(i){if(!cp){msg('Първо свържи колелото.');return}if(rec&&rec.d<30){rec=null;LS.set('veloRec',null)}const w=wos[i];run={w,el:0,last:Date.now(),paused:false,step:-1};
   $('woName').textContent=w.n;$('woList').classList.add('hide');$('woRun').classList.remove('hide');$('woPause').textContent='Пауза';tickWo()}
-function tickWo(){if(!run)return;const now=Date.now();if(!run.paused)run.el+=(now-run.last)/1000;run.last=now;
+function tickWo(){if(!run)return;const now=Date.now();if(!run.paused&&moving())run.el+=(now-run.last)/1000;run.last=now;
   const S=run.w.s,tot=S.reduce((a,x)=>a+x[0]*60,0);let acc=0,k=S.length-1;for(let j=0;j<S.length;j++){if(run.el<acc+S[j][0]*60){k=j;break}acc+=S[j][0]*60}
-  if(run.el>=tot){$('woNow').textContent='Готово 🎉';$('woNext').textContent='';$('woBar').style.width='100%';run=null;setTimeout(finishRec,1500);return}
-  if(k!==run.step){run.step=k;setLvl(S[k][1],true);if(navigator.vibrate)navigator.vibrate(300)}
+  if(run.el>=tot){beep(990,400);$('woNow').textContent='Готово 🎉';$('woNext').textContent='';$('woBar').style.width='100%';run=null;setTimeout(finishRec,1500);return}
+  if(k!==run.step){if(run.step>=0)beep(880,160,2);run.step=k;setLvl(S[k][1],true);if(navigator.vibrate)navigator.vibrate(300)}
   const left=acc+S[k][0]*60-run.el;$('woNow').textContent=`Степен ${S[k][1]} · още ${mmss(left)}`+(S[k][2]?` · ${S[k][2]}`:'');
   $('woNext').textContent=S[k+1]?`След това: ${S[k+1][0]} мин @ ${S[k+1][1]}`+(S[k+1][2]?` (${S[k+1][2]})`:''):'Последна стъпка';$('woBar').style.width=(run.el/tot*100)+'%';setTimeout(tickWo,500)}
 $('woPause').onclick=()=>{if(!run)return;run.paused=!run.paused;$('woPause').textContent=run.paused?'Продължи':'Пауза'};
@@ -230,34 +238,39 @@ function hudUpd(){if($('hud').classList.contains('hide'))return;$('hLv').textCon
 setInterval(hudUpd,1000);
 $('hUp').onclick=()=>$('up').onclick();$('hDn').onclick=()=>$('dn').onclick();
 $('hPause').onclick=()=>{$('tkGo').onclick();hudUpd()};$('hEnd').onclick=()=>{$('tkStop').onclick();rideOff()};$('hMin').onclick=()=>rideOff();$('hFs').onclick=()=>{goFs();setTimeout(fitMap,300)};$('bigMap').onclick=rideOn;
-function openTk(i){const t=tks[i];trk={t,on:false,d:0,up:0,lastE:null,lastT:0,lastDist:null,sent:null,sentAt:0};
+const POS=()=>LS.get('veloPos',{});function savePos(){if(!trk.t||!trk.started)return;const L=trk.t.p[trk.t.p.length-1][0],o=POS();if(trk.d>200&&trk.d<L-150)o[trk.t.n]=Math.round(trk.d);else delete o[trk.t.n];LS.set('veloPos',o)}
+function delPos(){if(!trk.t)return;const o=POS();delete o[trk.t.n];LS.set('veloPos',o)}
+function resUI(){const ps=trk.t&&POS()[trk.t.n];$('tkRes').classList.toggle('hide',!(ps>200)||trk.started);if(ps>200)$('tkResGo').textContent='▶ Продължи от '+f1(ps/1000)+' км'}
+function openTk(i){const t=tks[i];trk={t,on:false,d:0,startD:0,up:0,lastE:null,lastT:0,lastDist:null,sent:null,sentAt:0};setTimeout(resUI,0);
   $('tkName').textContent=t.n;$('tkPick').classList.add('hide');$('tkRun').classList.remove('hide');$('tkProf').innerHTML=prof(t,0);$('tkR').textContent=f1(t.km)+' км';$('tkD').textContent='0,0';$('tkE').textContent='0 м';$('tkG').textContent='–';
   initMap(t);$('baseBox').classList.toggle('hide',sim);$('tkMode').textContent=sim?'Колелото само сменя съпротивлението по наклона (като Kinomap). „Трудност“ намалява наклона – при 50% изкачване от 10% се усеща като 5%.':'Степента се сменя по наклона: степента на равното + 1 степен на всеки 1% наклон × трудността. С + и − местиш всичко с една степен.';$('tkGo').textContent='Старт'}
-$('tkBack').onclick=()=>{trk.on=false;$('tkRun').classList.add('hide');$('tkPick').classList.remove('hide');tkList()};
+$('tkResGo').onclick=()=>{const ps=POS()[trk.t.n]||0;trk.d=trk.startD=ps;trk.lastE=null;$('tkProf').innerHTML=prof(trk.t,ps);moveMap(trk.t,ps);$('tkD').textContent=f1(ps/1000);$('tkR').textContent=f1((trk.t.p[trk.t.p.length-1][0]-ps)/1000)+' км';$('tkRes').classList.add('hide');msg('Тръгваш от '+f1(ps/1000)+' км – натисни „Старт“.')};
+$('tkResNo').onclick=()=>{delPos();trk.d=trk.startD=0;$('tkRes').classList.add('hide');$('tkProf').innerHTML=prof(trk.t,0);moveMap(trk.t,0)};
+$('tkBack').onclick=()=>{savePos();trk.on=false;$('tkRun').classList.add('hide');$('tkPick').classList.remove('hide');tkList()};
 $('df').value=LS.get('veloDf',50);$('bs').value=LS.get('veloBase',3);
 const upd=()=>{$('dfV').textContent=$('df').value+'%';$('bsV').textContent=$('bs').value;LS.set('veloDf',+$('df').value);LS.set('veloBase',+$('bs').value);if(trk.on)trk.sentAt=0};
 $('df').oninput=upd;$('bs').oninput=upd;upd();
 function bump(n){if(sim){$('df').value=Math.max(10,Math.min(100,+$('df').value+n*10))}else $('bs').value=Math.max(1,Math.min(MAX,+$('bs').value+n));upd()}
 let cdT=null;$('cdnX').onclick=()=>{clearInterval(cdT);cdT=null;$('cdn').classList.add('hide')};
 function countdown(){const L0=lvl;setLvl(L0,true);rideOn();let n=10;$('cdnN').textContent=n;$('cdnL').textContent='Степен '+L0;$('cdn').classList.remove('hide');if(navigator.vibrate)navigator.vibrate(150);
-  cdT=setInterval(()=>{n--;if(n>0){$('cdnN').textContent=n;if(navigator.vibrate)navigator.vibrate(n<=3?300:80);return}
+  cdT=setInterval(()=>{n--;if(n>0){$('cdnN').textContent=n;if(n<=3)beep(660,150);if(navigator.vibrate)navigator.vibrate(n<=3?300:80);return}beep(990,450);
     clearInterval(cdT);cdT=null;$('cdn').classList.add('hide');if(navigator.vibrate)navigator.vibrate([200,100,400]);
     // старт директно на избраната степен: „степента на равното“ се нагласява така, че на сегашния наклон да е точно L0
     const k=+$('df').value/100,g0=gradeAt(trk.t.p,trk.d);if(!sim){$('bs').value=Math.max(1,Math.min(MAX,Math.round(L0-g0*k)));upd();trk.sent=L0}else trk.sent=null;
-    if(rec&&rec.d<30){rec=null;LS.set('veloRec',null)}trk.started=true;trk.on=true;trk.lastT=Date.now();trk.lastDist=live.dist;trk.sentAt=Date.now();$('tkGo').textContent='Пауза';tickTk();hudUpd()},1000)}
+    if(rec&&rec.d<30){rec=null;LS.set('veloRec',null)}trk.startD=trk.d;trk.started=true;resUI();trk.on=true;trk.lastT=Date.now();trk.lastDist=live.dist;trk.sentAt=Date.now();$('tkGo').textContent='Пауза';tickTk();hudUpd()},1000)}
 $('tkGo').onclick=()=>{if(cdT)return;if(cp&&trk.t&&!trk.on&&!trk.started){countdown();return}if(!cp){msg('Първо свържи колелото.');$('tkMode').innerHTML='<b style="color:#ff7a59">Колелото не е свързано.</b> Натисни жълтия бутон „Свържи“ най-горе и избери колелото от списъка, после пак „Старт“.';scrollTo({top:0,behavior:'smooth'});if(navigator.vibrate)navigator.vibrate(200);return}if(!trk.t)return;$('fol').checked=true;trk.on=!trk.on;trk.lastT=Date.now();trk.lastDist=live.dist;$('tkGo').textContent=trk.on?'Пауза':'Продължи';if(trk.on){tickTk();if(!document.body.classList.contains('ride'))rideOn()}hudUpd()};
-$('tkStop').onclick=()=>{trk.on=false;trk.started=false;trk.d=0;trk.up=0;trk.lastE=null;$('tkGo').textContent='Старт';if(cp&&sim)setGrade(0);if(trk.t){$('tkProf').innerHTML=prof(trk.t,0);moveMap(trk.t,0)}};
+$('tkStop').onclick=()=>{savePos();if(trk.started)trk.last={a:trk.startD||0,b:trk.d,up:trk.up};trk.on=false;trk.started=false;trk.d=0;trk.up=0;trk.lastE=null;$('tkGo').textContent='Старт';if(cp&&sim)setGrade(0);if(trk.t){$('tkProf').innerHTML=prof(trk.t,0);moveMap(trk.t,0)}};
 function tickTk(){if(!trk.on)return;const now=Date.now(),dt=(now-trk.lastT)/1000;trk.lastT=now;
-  let dd;if(live.dist!=null&&trk.lastDist!=null&&live.dist>=trk.lastDist&&live.dist-trk.lastDist<200)dd=live.dist-trk.lastDist;else dd=live.spd/3.6*dt;trk.lastDist=live.dist;
-  const t=trk.t,L=t.p[t.p.length-1][0];trk.d=Math.min(L,trk.d+dd);
+  const t=trk.t,L=t.p[t.p.length-1][0],g0=gradeAt(t.p,trk.d);trk.v=moving()?vSpeed(live.pw,g0):0;const dd=trk.v/3.6*dt;trk.lastDist=live.dist;$('sp').textContent=f1(trk.v);
+  trk.d=Math.min(L,trk.d+dd);if(now-(trk.posAt||0)>15000){trk.posAt=now;savePos()}
   const e=eleAt(t.p,trk.d);if(trk.lastE!=null&&e>trk.lastE)trk.up+=e-trk.lastE;trk.lastE=e;
   const g=gradeAt(t.p,trk.d),k=+$('df').value/100;
-  $('tkWait').classList.toggle('hide',live.spd>0);
+  $('tkWait').classList.toggle('hide',moving());
   $('tkG').textContent=(g>=0?'+':'')+f1(g)+'%';$('tkG').style.color=g>1?'var(--up)':g<-1?'var(--dn)':'';$('tkD').textContent=f1(trk.d/1000);$('tkR').textContent=f1((L-trk.d)/1000)+' км';$('tkE').textContent=Math.round(trk.up)+' м';$('tkProf').innerHTML=prof(t,trk.d);moveMap(t,trk.d);
   if(now-trk.sentAt>3000){trk.sentAt=now;
     if(sim){const gs=Math.round(g*k*10)/10;if(gs!==trk.sent){trk.sent=gs;setGrade(gs)}}
     else{const n=Math.max(1,Math.min(MAX,Math.round(+$('bs').value+g*k)));if(n!==trk.sent){trk.sent=n;setLvl(n,true)}}}
-  if(trk.d>=L){trk.on=false;$('tkGo').textContent='Старт';msg('Тракът е завършен 🎉');setTimeout(finishRec,1500);if(navigator.vibrate)navigator.vibrate([300,200,300]);return}
+  if(trk.d>=L){trk.on=false;beep(990,500,2);delPos();$('tkGo').textContent='Старт';msg('Тракът е завършен 🎉');setTimeout(finishRec,1500);if(navigator.vibrate)navigator.vibrate([300,200,300]);return}
   setTimeout(tickTk,1000)}
 
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});let bip=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();bip=e;$('inst').classList.remove('hide')});$('inst').onclick=async()=>{if(!bip)return;bip.prompt();await bip.userChoice;bip=null;$('inst').classList.add('hide')};
@@ -267,15 +280,18 @@ const SRV='https://misho.backyard-ultra.bg',KEY=(()=>{try{const m=location.hash.
 let rec=LS.get('veloRec',null),recPrev=null,recSaved=0;
 function recName(){if(mode==='trk'&&trk.t)return 'Вело · '+trk.t.n;if(run)return 'Вело · '+run.w.n;return 'Вело'}
 function recUI(){$('recX').classList.toggle('hide',!rec);if(!rec){$('recT').textContent='Запис';$('recS').textContent='Записът тръгва сам, щом завъртиш педалите.';$('recUp').disabled=true;return}
-  const P=rec.p,el=P.length?(P[P.length-1][0]-rec.s)/1000:0;$('recT').textContent='⏺ '+rec.n;$('recS').textContent=mmss(el)+' · '+f1(rec.d/1000)+' км'+(P.length?' · ср. '+Math.round(P.reduce((a,x)=>a+x[1],0)/P.length)+' W':'');$('recUp').disabled=P.length<30}
+  const P=rec.p,el=rec.mv||0;$('recT').textContent=(rec.paused?'⏸ ':'⏺ ')+rec.n;$('recS').textContent=(rec.paused?'автопауза · ':'')+mmss(el)+' · '+f1(rec.d/1000)+' км'+(P.length?' · ср. '+Math.round(P.reduce((a,x)=>a+x[1],0)/P.length)+' W':'');$('recUp').disabled=P.length<30}
 setInterval(()=>{if(!cp)return;const now=Date.now();
-  if(!rec&&(live.cad>=20||live.spd>=3)){rec={s:now,n:recName(),d:0,p:[]};recPrev=live.dist}
+  if(!rec&&(live.cad>=20||live.spd>=3)){rec={s:now,n:recName(),d:0,mv:0,p:[]};recPrev=live.dist}
   if(!rec)return;if(rec.n==='Вело'&&recName()!=='Вело')rec.n=recName();
-  let dd;if(live.dist!=null&&recPrev!=null&&live.dist>=recPrev&&live.dist-recPrev<200)dd=live.dist-recPrev;else dd=live.spd/3.6;recPrev=live.dist;rec.d+=dd;
+  // автопауза: щом спреш да въртиш, времето и записът спират
+  if(!moving()){if(!rec.paused){rec.paused=true;recUI()}recPrev=live.dist;return}rec.paused=false;rec.mv=(rec.mv||0)+1;
+  const trkOn=mode==='trk'&&trk.t&&trk.on,sp=trkOn?(trk.v||0):live.spd;
+  let dd;if(!trkOn&&live.dist!=null&&recPrev!=null&&live.dist>=recPrev&&live.dist-recPrev<200)dd=live.dist-recPrev;else dd=sp/3.6;recPrev=live.dist;rec.d+=dd;
   const alt=mode==='trk'&&trk.t?Math.round(eleAt(trk.t.p,trk.d)*10)/10:null;
-  rec.p.push([now,live.pw,live.cad,Math.round(live.spd/3.6*100)/100,Math.round(rec.d),alt]);
+  rec.p.push([now,live.pw,live.cad,Math.round(sp/3.6*100)/100,Math.round(rec.d),alt,lvl]);
   if(now-recSaved>30000){recSaved=now;LS.set('veloRec',rec)}recUI()},1000);
-function tcx(r){const iso=t=>new Date(t).toISOString().replace(/\.\d+Z$/,'Z'),P=r.p,tot=(P[P.length-1][0]-r.s)/1000;
+function tcx(r){const iso=t=>new Date(t).toISOString().replace(/\.\d+Z$/,'Z'),P=r.p,tot=r.mv||r.dur||(P[P.length-1][0]-r.s)/1000;
   return '<?xml version="1.0" encoding="UTF-8"?>\n<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2" xmlns:ns3="http://www.garmin.com/xmlschemas/ActivityExtension/v2"><Activities><Activity Sport="Biking"><Id>'+iso(r.s)+'</Id><Lap StartTime="'+iso(r.s)+'"><TotalTimeSeconds>'+Math.round(tot)+'</TotalTimeSeconds><DistanceMeters>'+Math.round(r.d)+'</DistanceMeters><Calories>0</Calories><Intensity>Active</Intensity><TriggerMethod>Manual</TriggerMethod><Track>'+
   P.map(x=>'<Trackpoint><Time>'+iso(x[0])+'</Time>'+(x[5]!=null?'<AltitudeMeters>'+x[5]+'</AltitudeMeters>':'')+'<DistanceMeters>'+x[4]+'</DistanceMeters><Cadence>'+x[2]+'</Cadence><Extensions><ns3:TPX><ns3:Speed>'+x[3]+'</ns3:Speed><ns3:Watts>'+x[1]+'</ns3:Watts></ns3:TPX></Extensions></Trackpoint>').join('')+
   '</Track></Lap></Activity></Activities></TrainingCenterDatabase>'}
@@ -283,15 +299,22 @@ let rides=LS.get('veloRides',[]);$('autoUp').checked=LS.get('veloAutoUp',true);$
 function saveRides(){rides=rides.slice(0,15);try{localStorage.setItem('veloRides',JSON.stringify(rides))}catch(e){rides.forEach((r,i)=>{if(i>2&&r.st==='up')delete r.p});LS.set('veloRides',rides)}}
 function ridesUI(){const h=s=>String(s).replace(/</g,'&lt;');$('rides').innerHTML=rides.length?rides.map((r,i)=>{const d=new Date(r.s),dd=d.toLocaleDateString('bg-BG',{day:'2-digit',month:'2-digit'})+' '+d.toLocaleTimeString('bg-BG',{hour:'2-digit',minute:'2-digit'});
   const st=r.st==='up'?(r.url?'✅ <a href="'+r.url+'" target="_blank">в Strava</a>':'✅ качено'):r.st==='busy'?'⏳ качвам…':r.st==='err'?'⚠ '+h(r.err||'не се качи'):'не е качено';
-  return `<div class="ride-i"><div class="inf"><b>${h(r.n)}</b>${dd} · ${mmss(r.dur)} · ${f1(r.d/1000)} км · ср. ${r.w} W · ${st}</div>${r.st!=='up'&&r.p?`<button data-up="${i}" class="pri">⬆ Strava</button>`:''}<button data-rm="${i}">🗑</button></div>`}).join(''):'Още няма карания.'}
+  return `<div class="ride-i"><div class="inf" data-op="${i}" style="cursor:pointer"><b>${h(r.n)} ${r.ser?'<span class=mu>▾</span>':''}</b>${dd} · ${mmss(r.dur)} · ${f1(r.d/1000)} км · ср. ${r.w} W · ${st}</div>${r.st!=='up'&&r.p?`<button data-up="${i}" class="pri">⬆ Strava</button>`:''}<button data-rm="${i}">🗑</button></div>`}).join('').replace(/<\/div><\/div>/g,'</div></div>'):'Още няма карания.';if(openRide!=null&&rides[openRide])rideDetail(openRide)}
+let openRide=null;
+function rideDetail(i){const r=rides[i],el=document.querySelectorAll('#rides .ride-i')[i];if(!el||!r.ser||!r.ser.length)return;const S=r.ser,W=520,H=120,T=Math.max(1,S[S.length-1][0]),mw=Math.max(50,...S.map(x=>x[1])),mc=Math.max(60,...S.map(x=>x[2]));
+  const ln=(k,m,c)=>'<polyline fill="none" stroke="'+c+'" stroke-width="2" points="'+S.map(x=>(x[0]/T*W).toFixed(1)+','+(H-4-x[k]/m*(H-14)).toFixed(1)).join(' ')+'"/>';
+  const prev=rides.filter((x,j)=>j>i&&x.n===r.n).slice(0,3).map(x=>new Date(x.s).toLocaleDateString('bg-BG',{day:'2-digit',month:'2-digit'})+': '+mmss(x.dur)+' · '+f1(x.d/1000)+' км · ср. '+x.w+' W'+(x.cad?' · '+x.cad+' об/мин':''));
+  const d=document.createElement('div');d.className='ride-det';d.style.cssText='flex-basis:100%;padding:6px 0 4px';d.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" width="100%" style="background:#151515;border-radius:10px">'+ln(1,mw,'#ffd60a')+ln(2,mc,'#5ac8fa')+'<text x="6" y="14" fill="#ffd60a" font-size="12">ватове (макс '+mw+')</text><text x="150" y="14" fill="#5ac8fa" font-size="12">каданс</text></svg><div class="mu" style="margin-top:4px">Ср. каданс '+(r.cad||'–')+' · ср. степен '+(r.lv!=null?String(r.lv).replace('.',','):'–')+(prev.length?'<br>Предишни на същото: '+prev.join(' · '):'<br>Няма предишни карания на същото.')+'</div>';el.style.flexWrap='wrap';el.appendChild(d)}
 async function uploadRide(r){if(!r.p||r.p.length<30){r.st='err';r.err='твърде кратко';saveRides();ridesUI();return}r.st='busy';ridesUI();
-  try{const j=await(await fetch(SRV+'/api/velo-upload',{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({k:KEY,name:r.n,tcx:tcx(r),ext:'velo-'+r.s})})).json();
+  try{const j=await(await fetch(SRV+'/api/velo-upload',{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({k:KEY,name:r.n,desc:r.desc||'',tcx:tcx(r),ext:'velo-'+r.s})})).json();
     if(!j.ok)throw new Error(j.msg||'грешка');r.st='up';r.url=j.url||'';delete r.err;delete r.p}catch(e){r.st='err';r.err=e.message}saveRides();ridesUI()}
-function finishRec(){if(!rec)return;const r=rec;rec=null;LS.set('veloRec',null);const P=r.p,dur=P.length?(P[P.length-1][0]-r.s)/1000:0;
-  const e={s:r.s,n:r.n,d:r.d,dur,w:P.length?Math.round(P.reduce((a,x)=>a+x[1],0)/P.length):0,p:P,st:'new'};rides.unshift(e);saveRides();recUI();ridesUI();
+function finishRec(){if(!rec)return;const r=rec;rec=null;LS.set('veloRec',null);const P=r.p,dur=r.mv||(P.length?(P[P.length-1][0]-r.s)/1000:0),av=i=>P.length?P.reduce((a,x)=>a+(+x[i]||0),0)/P.length:0;
+  const w=Math.round(av(1)),cad=Math.round(av(2)),lv=Math.round(av(6)*10)/10,ser=[];for(let i=0;i<P.length;i+=10)ser.push([Math.round((P[i][0]-r.s)/1000),P[i][1],P[i][2],P[i][6]||0]);
+  const isT=mode==='trk'&&trk.t&&r.n.indexOf(trk.t.n)>=0,desc='🚴 '+r.n.replace(/^Вело · /,'')+' (Вело, велоергометър)\nСр. степен '+String(lv).replace('.',',')+' · ср. каданс '+cad+' · ср. '+w+' W'+(isT?(()=>{const L=trk.started?{a:trk.startD||0,b:trk.d,up:trk.up}:(trk.last||{a:0,b:trk.d,up:trk.up});return '\nТрак: '+f1(L.a/1000)+' → '+f1(L.b/1000)+' км · изкачени '+Math.round(L.up)+' м (трудност '+$('df').value+'%)'})():'');
+  const e={s:r.s,n:r.n,d:r.d,dur,w,cad,lv,desc,ser,p:P,st:'new'};if(isT)savePos();rides.unshift(e);saveRides();recUI();ridesUI();
   $('recS').textContent='Карането е в „Моите карания“.';if($('autoUp').checked&&P.length>=30)uploadRide(e)}
 $('recUp').onclick=finishRec;
-$('rides').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.up!=null){uploadRide(rides[+b.dataset.up]);return}
+$('rides').onclick=e=>{const o=e.target.closest('[data-op]');if(o&&!e.target.closest('a')){const i=+o.dataset.op;openRide=openRide===i?null:i;ridesUI();return}const b=e.target.closest('button');if(!b)return;if(b.dataset.up!=null){uploadRide(rides[+b.dataset.up]);return}
   const i=+b.dataset.rm;if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Изтрий?';setTimeout(()=>{if(b.isConnected){b.dataset.c='';b.textContent='🗑'}},3000);return}
   rides.splice(i,1);saveRides();ridesUI()};
 let recXc=0;$('recX').onclick=()=>{if(!rec)return;if(Date.now()-recXc>3000){recXc=Date.now();$('recX').textContent='Сигурен? Натисни пак';setTimeout(()=>$('recX').textContent='🗑 Изтрий записа',3000);return}rec=null;LS.set('veloRec',null);recUI();$('recX').textContent='🗑 Изтрий записа';$('recS').textContent='Записът е изтрит – нищо не е качено.';};
@@ -299,5 +322,16 @@ async function stStatus(){if(!KEY){$('stS').innerHTML='Вело още няма 
   try{const rs=await fetch(SRV+'/api/strava-status?k='+encodeURIComponent(KEY));if(rs.status===404){$('stS').textContent='Сървърът е стара версия – обнови го до v=18, за да се появи „Свържи Strava“.';return}const j=await rs.json();
     $('stS').innerHTML=j.linked?'Strava: свързана ✓ '+(j.athlete||''):'<a href="'+SRV+'/strava?k='+encodeURIComponent(KEY)+'" style="display:block;text-align:center;background:#fc4c02;color:#fff;border-radius:12px;padding:10px;text-decoration:none;font-weight:700">🔗 Свържи Strava</a><span>Еднократно – после каранията се качват сами.</span>'}catch(e){$('stS').textContent='Няма връзка със сървъра.'}}
 if(rec&&rec.p&&rec.p.length)$('recS').textContent='Има незавършен запис – можеш да го качиш.';recUI();if(rec&&rec.p&&rec.p.length>=30)$('recUp').disabled=false;stStatus();ridesUI();
+// ── днешното вело от плана (Google Sheet „Бягане“ през приложението) ──
+const GAS='https://script.google.com/macros/s/AKfycbxajGt7Iy4Ws7W6pElK-jzEUYXbKXRTtOIgLdbHj7TeRUAuaDqIFPGRna24x9Z0dbGp5w/exec';
+async function todayPlan(){if(!KEY)return;const now=new Date(),d0=Date.UTC(2026,10,23),dt=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()),row=5+Math.round((dt-d0)/864e5);if(row<5||row>221)return;
+  try{const r=await(await fetch(GAS,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({t:KEY,server:'Google Sheets',tool:'get_values',input:{spreadsheetId:'1My7A5ugH3J1LOmPdgr-ia2yBOGgw7w6nhR_ZCuBLUR0',range:'План!A'+row+':E'+row}})})).json();
+    const v=(r&&(r.values||(r.content&&r.content.values)))||[],E=(v[0]&&v[0][4])||'',m=E.match(/Вело“ → Тренировка → „([^“]+)“/);
+    if(!m){if(/велоергометър/i.test(E)){$('todayBox').classList.remove('hide');$('todayN').textContent='Вело по план';$('todayS').textContent=(E.split('Вечерта')[1]||'').replace(/\n/g,' ').slice(0,160);$('todayGo').classList.add('hide')}return}
+    const name=m[1],i=wos.findIndex(w=>w.n===name);$('todayBox').classList.remove('hide');$('todayN').textContent=name;
+    $('todayS').textContent=i>=0?wos[i].s.reduce((a,x)=>a+ +x[0],0)+' мин · вечерта след бягането':'Няма такава тренировка във Вело – пиши ми.';$('todayGo').classList.toggle('hide',i<0);
+    $('todayGo').onclick=()=>{const j=wos.findIndex(w=>w.n===name);if(j<0)return;$('tabs').querySelector('[data-m="wo"]').click();startWo(j)}}catch(e){}}
+todayPlan();
+
 
 </script></body></html>
