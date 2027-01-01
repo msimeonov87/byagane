@@ -30,11 +30,18 @@ const saveCfg = () => writeJ('config.json', cfg);
 let st = readJ('state.json', null) || fresh();
 // ── архив на бяганията (само за Мишо – вижда се в приложението, не от зрителите): последните 30 ──
 const RUNS = path.join(DATA, 'runs'); fs.mkdirSync(RUNS, { recursive: true });
+// км и време от часовника (таймерът без паузите), ако данните от COROS са за това бягане; иначе GPS и времето минус паузите
+function watchOf(end) {
+  const D = core.detail, fw = !!(D && (core.trip && core.trip === st.trip || D.startMs && Math.abs(D.startMs / 1000 - st.s0) < 1800));
+  const pauses = fw && Array.isArray(D.pauses) ? D.pauses : [];
+  const pz = pauses.reduce((s, x) => { const a = +(x.start_time ?? x.startTime ?? 0), b = +(x.end_time ?? x.endTime ?? 0); return s + Math.max(0, Math.min(b, end) - Math.max(a, st.s0)); }, 0);
+  return { fw, km: fw && D.km ? +D.km : st.cum / 1000, sec: fw && D.sec ? +D.sec : Math.max(0, end - st.s0 - pz), pauses };
+}
 function archiveCur() {
   try {
     if (!st || !st.s0 || !st.raw || st.raw.length < 5 || st.cum < 200) return;
-    const end = st.ended || st.lt, fromWatch = core.trip && core.trip === st.trip && core.detail && core.detail.km != null;
-    const a = { id: String(st.s0), s0: st.s0, end, km: fromWatch ? +core.detail.km : st.cum / 1000, gpsKm: st.cum / 1000, sec: Math.max(0, end - st.s0), step: STEP, marks: st.marks.map(x => x + st.t0), t0: st.t0, track: st.simp.map(p => [p[0], p[1], p[2]]),
+    const end = st.ended || st.lt, W = watchOf(end);
+    const a = { id: String(st.s0), s0: st.s0, end, km: W.km, gpsKm: st.cum / 1000, sec: W.sec, elapsed: Math.max(0, end - st.s0), pauses: W.pauses, step: STEP, marks: st.marks.map(x => x + st.t0), t0: st.t0, track: st.simp.map(p => [p[0], p[1], p[2]]),
       race: (cfg.cur && cfg.cur.s0 === st.s0 && cfg.cur.race) || '', photos: photos.filter(x => x.t >= st.s0 - 3600 && x.t <= end + 3600),
       msgs: msgs.filter(x => x.t >= st.s0 - 6 * 3600 && x.t <= end + 3600) };
     fs.writeFileSync(path.join(RUNS, a.id + '.json'), JSON.stringify(a));
@@ -42,13 +49,18 @@ function archiveCur() {
     log('архивирано бягане', new Date(st.s0 * 1000).toISOString(), (st.cum / 1000).toFixed(2) + ' км');
   } catch (e) { log('архив грешка', e.message); }
 }
+
+// еднократна поправка: 30.12 и 31.12.2026 са архивирани с времето от старта до края (с паузите) – стойностите от часовника
+try { const FIX = { '2026-12-30': [13.06, 4974], '2026-12-31': [13.14, 5177] };
+  for (const f of fs.readdirSync(RUNS).filter(f => /^\d+\.json$/.test(f))) { const fp = path.join(RUNS, f), a = JSON.parse(fs.readFileSync(fp)), d = new Date((a.s0 + 7200) * 1000).toISOString().slice(0, 10), x = FIX[d];
+    if (x && !a.fixed && Math.abs(a.km - x[0]) < 0.3) { a.elapsed = a.elapsed || a.sec; a.km = x[0]; a.sec = x[1]; a.fixed = 1; fs.writeFileSync(fp, JSON.stringify(a)); log('поправено архивно бягане', d); } } } catch (e) { log('поправка грешка', e.message); }
 function newRun(extra) { archiveCur(); return fresh(extra); }
 function runList() {
   return fs.readdirSync(RUNS).filter(f => /^\d+\.json$/.test(f)).sort().reverse().map(f => { try { const a = JSON.parse(fs.readFileSync(path.join(RUNS, f))); return { id: a.id, s0: a.s0, km: a.km, sec: a.sec, race: a.race, photos: (a.photos || []).length }; } catch (e) { return null; } }).filter(Boolean);
 }
 function runJson(id) {
   try { const a = JSON.parse(fs.readFileSync(path.join(RUNS, String(id).replace(/\D/g, '') + '.json')));
-    return { ok: true, archived: true, now: Math.round(Date.now() / 1000), status: 0, updated: a.end, detail: { km: a.km, sec: a.sec, startMs: a.s0 * 1000, status: 4 }, gpsKm: a.gpsKm, step: a.step, marks: (a.marks || []).map(x => x < 1e9 ? x + (a.t0 || (a.track[0] && a.track[0][2]) || a.s0) : x), track: a.track, last: a.track.length ? { lat: a.track[a.track.length - 1][0], lng: a.track[a.track.length - 1][1], t: a.track[a.track.length - 1][2] } : null, photos: a.photos || [], msgs: [], race: a.race || '', rev: 0 };
+    return { ok: true, archived: true, now: Math.round(Date.now() / 1000), status: 0, updated: a.end, detail: { km: a.km, sec: a.sec, startMs: a.s0 * 1000, status: 4, pauses: a.pauses || [] }, gpsKm: a.gpsKm, step: a.step, marks: (a.marks || []).map(x => x < 1e9 ? x + (a.t0 || (a.track[0] && a.track[0][2]) || a.s0) : x), track: a.track, last: a.track.length ? { lat: a.track[a.track.length - 1][0], lng: a.track[a.track.length - 1][1], t: a.track[a.track.length - 1][2] } : null, photos: a.photos || [], msgs: [], race: a.race || '', rev: 0 };
   } catch (e) { return { ok: false, msg: 'Няма такова бягане.' }; }
 }
 function runsHtml(key) {
@@ -575,9 +587,7 @@ async function notifyFinish(why) {
   if (!st.s0 || st.finMailed || cfg.lastMailed !== st.s0) return;
   st.finMailed = Date.now() / 1000; dirty = true;
   if (!cfg.notify || !cfg.emails.length) return;
-  const end = st.ended || st.lt || Date.now() / 1000, D = core.detail, fw = D && (core.trip && core.trip === st.trip || D.startMs && Math.abs(D.startMs / 1000 - st.s0) < 1800);
-  const pz = (D && D.pauses || []).reduce((s, x) => { const a = +(x.start_time ?? x.startTime ?? 0), b = +(x.end_time ?? x.endTime ?? 0); return s + Math.max(0, Math.min(b, end) - Math.max(a, st.s0)); }, 0);
-  const sec = fw && D.sec ? +D.sec : Math.max(0, end - st.s0 - pz), km = fw && D.km ? +D.km : st.cum / 1000;   // като на страницата: км и таймерът на часовника (без паузите)
+  const end = st.ended || st.lt || Date.now() / 1000, W = watchOf(end), sec = W.sec, km = W.km;   // като на страницата: км и таймерът на часовника (без паузите)
   const hms = x => { x = Math.round(x); return Math.floor(x / 3600) + ':' + String(Math.floor(x % 3600 / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
   const pace = km > 0.1 ? (s => Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0'))(sec / km) : '';
   const race = (cfg.cur && cfg.cur.s0 === st.s0 && cfg.cur.race) || '', L = link();
