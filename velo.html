@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="bg"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="theme-color" content="#121212"><title>Вело · степени</title>
+<style>
+:root{--bg:#121212;--card:#1e1e1e;--tx:#f2f2f2;--mu:#9a9a9a;--ac:#ffd60a;--ln:#2c2c2c}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:16px system-ui,-apple-system,Roboto,sans-serif}
+.w{max-width:520px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;padding:16px;gap:14px}
+h1{font-size:20px;margin:0}.mu{color:var(--mu);font-size:14px}
+button{font:inherit;border:0;border-radius:18px;cursor:pointer;color:var(--tx);background:var(--card)}
+#conn{background:var(--ac);color:#111;font-weight:700;padding:16px;font-size:18px}
+.lvl{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--card);border-radius:24px;padding:10px;min-height:220px}
+.lvl b{font-size:140px;line-height:1;color:var(--ac);font-variant-numeric:tabular-nums}
+.pm{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pm button{font-size:64px;font-weight:700;padding:18px 0;border:1px solid var(--ln)}
+.pm button:active,.grid button:active{transform:scale(.97)}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.grid button{padding:14px 0;font-size:20px;font-weight:600;border:1px solid var(--ln)}
+.grid button.on{background:var(--ac);color:#111}
+.st{display:flex;justify-content:space-between;gap:8px}.st div{flex:1;background:var(--card);border-radius:14px;padding:8px;text-align:center}.st b{display:block;font-size:22px}
+[disabled]{opacity:.35}
+</style></head><body><div class="w">
+<div><h1>🚴 Вело · степени</h1><div class="mu" id="msg">Натисни „Свържи“ и избери колелото от списъка.</div></div>
+<button id="conn">Свържи с колелото</button>
+<div class="lvl"><span class="mu">Степен</span><b id="lv">–</b><span class="mu" id="real"></span></div>
+<div class="pm"><button id="dn" disabled>−</button><button id="up" disabled>+</button></div>
+<div class="grid" id="grid"></div>
+<div class="st"><div><span class="mu">Време</span><b id="tm">0:00</b></div><div><span class="mu">Каданс</span><b id="cd">–</b></div><div><span class="mu">Ватове</span><b id="pw">–</b></div></div>
+</div>
+<script>
+let MAX=15;const MIN=1,FTMS=0x1826,CP=0x2ad9,RNG=0x2ad6,BIKE=0x2ad2;
+let cp=null,dev=null,lvl=+(localStorage.getItem('veloLvl')||2),scale=10,busy=Promise.resolve(),t0=0,wake=null;
+const $=id=>document.getElementById(id),msg=t=>$('msg').textContent=t;
+function grid(){$('grid').innerHTML=Array.from({length:MAX},(_,i)=>`<button disabled data-l="${i+1}">${i+1}</button>`).join('')}grid();
+function show(){$('lv').textContent=lvl;for(const b of $('grid').children)b.classList.toggle('on',+b.dataset.l===lvl)}
+function enable(on){for(const b of document.querySelectorAll('#dn,#up,#grid button'))b.disabled=!on}
+function write(bytes){busy=busy.then(()=>cp.writeValueWithResponse?cp.writeValueWithResponse(new Uint8Array(bytes)):cp.writeValue(new Uint8Array(bytes))).catch(e=>msg('Грешка: '+e.message));return busy}
+async function setLvl(n){n=Math.max(MIN,Math.min(MAX,n));lvl=n;show();try{localStorage.setItem('veloLvl',n)}catch(e){}
+  if(!cp)return;const v=Math.round(n*scale);await write([0x04,v&255,(v>>8)&255]);}
+async function connect(){
+  if(!navigator.bluetooth){msg('Този браузър няма Bluetooth. Отвори страницата в Chrome на телефона.');return}
+  try{
+    dev=await navigator.bluetooth.requestDevice({filters:[{services:[FTMS]}]});
+    dev.addEventListener('gattserverdisconnected',()=>{cp=null;enable(false);$('conn').textContent='Свържи отново';msg('Връзката прекъсна.')});
+    msg('Свързвам се с '+(dev.name||'колелото')+'…');
+    const s=await(await dev.gatt.connect()).getPrimaryService(FTMS);
+    try{const r=await(await s.getCharacteristic(RNG)).readValue(),mx=r.getInt16(2,true);scale=mx>=100?10:1;const m=Math.round(mx/scale);if(m>=5&&m<=40&&m!==MAX){MAX=m;grid()}}catch(e){}
+    cp=await s.getCharacteristic(CP);
+    await cp.startNotifications();
+    cp.addEventListener('characteristicvaluechanged',e=>{const d=e.target.value;if(d.getUint8(0)===0x80&&d.getUint8(2)!==1)msg('Колелото отказа команда (код '+d.getUint8(2)+').')});
+    try{const bd=await s.getCharacteristic(BIKE);await bd.startNotifications();bd.addEventListener('characteristicvaluechanged',onData)}catch(e){}
+    await write([0x00]);await write([0x07]);
+    enable(true);$('conn').textContent='Свързано ✓ · '+(dev.name||'');msg('Сменяй степента с + и − или с бутоните.');
+    t0=Date.now();try{wake=await navigator.wakeLock.request('screen')}catch(e){}
+    await setLvl(lvl);
+  }catch(e){if(e.name!=='NotFoundError')msg('Не се свърза: '+e.message)}
+}
+function onData(e){const d=e.target.value,f=d.getUint16(0,true);let i=2;
+  if(!(f&1))i+=2; if(f&2)i+=2;
+  if(f&4){$('cd').textContent=Math.round(d.getUint16(i,true)/2);i+=2} if(f&8)i+=2;
+  if(f&16)i+=3; if(f&32){const r=d.getInt16(i,true);$('real').textContent='колелото показва '+Math.round(r/scale);i+=2}
+  if(f&64){$('pw').textContent=d.getInt16(i,true);i+=2}}
+setInterval(()=>{if(!t0)return;const s=Math.floor((Date.now()-t0)/1000);$('tm').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')},1000);
+document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&cp)try{wake=await navigator.wakeLock.request('screen')}catch(e){}});
+$('conn').onclick=()=>{if(!cp)connect()};$('up').onclick=()=>setLvl(lvl+1);$('dn').onclick=()=>setLvl(lvl-1);
+$('grid').onclick=e=>{const b=e.target.closest('button');if(b)setLvl(+b.dataset.l)};
+show();
+</script></body></html>
