@@ -94,7 +94,7 @@ body.ride #cbub{display:none}
 const FTMS=0x1826,CP=0x2ad9,RNG=0x2ad6,BIKE=0x2ad2,FEAT=0x2acc;
 const $=id=>document.getElementById(id),msg=t=>$('msg').textContent=t;
 const LS={get:(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-let MAX=15,scale=10,cp=null,sim=false,busy=Promise.resolve(),wake=null,t0=0,lvl=LS.get('veloLvl',2),mode='man';
+let MAX=15,scale=10,cp=null,sim=false,canRes=true,rng=null,devInfo='',fmt=+(localStorage.getItem('veloFmt')||0),lastRes=null,busy=Promise.resolve(),wake=null,t0=0,lvl=LS.get('veloLvl',2),mode='man';
 let live={spd:0,dist:null,pw:0,cad:0};
 const f1=x=>(+x).toFixed(1).replace('.',','),mmss=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 
@@ -105,13 +105,17 @@ async function connect(){
     const dev=await navigator.bluetooth.requestDevice({filters:[{services:[FTMS]}]});
     dev.addEventListener('gattserverdisconnected',()=>{cp=null;enable(false);$('conn').textContent='Свържи';msg('Връзката прекъсна.')});
     msg('Свързвам се…');const s=await(await dev.gatt.connect()).getPrimaryService(FTMS);
-    try{const r=await(await s.getCharacteristic(RNG)).readValue(),mx=r.getInt16(2,true);scale=mx>=100?10:1;const m=Math.round(mx/scale);if(m>=5&&m<=40){MAX=m;grid()}}catch(e){}
-    try{const f=await(await s.getCharacteristic(FEAT)).readValue();sim=!!(f.getUint32(4,true)&(1<<13))}catch(e){}
+    let info='';try{const r=await(await s.getCharacteristic(RNG)).readValue(),mn=r.getInt16(0,true),mx=r.getInt16(2,true),inc=r.byteLength>=6?r.getUint16(4,true):0;rng={mn,mx,inc};info+='обхват '+mn+'–'+mx+(inc?' стъпка '+inc:'');scale=mx>=100?10:1;const m=Math.round(mx/scale);if(m>=5&&m<=40){MAX=m;grid()}}catch(e){info+='без обхват'}
+    try{const f=await(await s.getCharacteristic(FEAT)).readValue(),ts=f.getUint32(4,true);canRes=!!(ts&(1<<2));sim=!!(ts&(1<<13));info+=' · съпротивление '+(canRes?'да':'не')+' · симулация '+(sim?'да':'не')}catch(e){info+=' · без описание'}
+    devInfo=info;
     cp=await s.getCharacteristic(CP);await cp.startNotifications();
-    cp.addEventListener('characteristicvaluechanged',e=>{const d=e.target.value;if(d.getUint8(0)===0x80&&d.getUint8(2)!==1)msg('Колелото отказа команда ('+d.getUint8(1)+'/'+d.getUint8(2)+').')});
+    cp.addEventListener('characteristicvaluechanged',e=>{const d=e.target.value;if(d.getUint8(0)!==0x80)return;const op=d.getUint8(1),rc=d.getUint8(2);if(rc===1){if(op===4){try{localStorage.setItem('veloFmt',fmt)}catch(_){};msg('Степента е сменена ✓')}return}
+      if(op===4&&(rc===3||rc===2)&&fmt<FMTS.length-1&&lastRes!=null){fmt++;sendRes(lastRes);return}
+      if(op===4&&fmt>=FMTS.length-1){msg('Колелото не приема смяна на степента по този начин – пробвам през наклон.');useSimForLevel=true;if(lastRes!=null)setLvl(lastRes,true);return}
+      msg('Колелото отказа команда ('+op+'/'+rc+'). '+devInfo)});
     try{const bd=await s.getCharacteristic(BIKE);await bd.startNotifications();bd.addEventListener('characteristicvaluechanged',onData)}catch(e){}
     await write([0x00]);await write([0x07]);
-    enable(true);$('conn').textContent='✓ '+(dev.name||'Свързано');msg(sim?'Свързано. Колелото поддържа симулация на наклон.':'Свързано.');
+    enable(true);$('conn').textContent='✓ '+(dev.name||'Свързано');msg('Свързано · '+devInfo);
     t0=Date.now();try{wake=await navigator.wakeLock.request('screen')}catch(e){}
     if(mode==='man')setLvl(lvl);
   }catch(e){if(e.name!=='NotFoundError')msg('Не се свърза: '+e.message)}
@@ -123,10 +127,13 @@ function onData(e){const d=e.target.value,f=d.getUint16(0,true);let i=2;
   if(f&32){const r=Math.round(d.getInt16(i,true)/scale);if(mode==='trk'&&sim)$('lv').textContent=r;$('lvl2').textContent='колелото: '+r;i+=2}
   if(f&64){live.pw=Math.max(0,d.getInt16(i,true));$('pw').textContent=live.pw;i+=2}}
 function enable(on){for(const b of document.querySelectorAll('#dn,#up,#grid button'))b.disabled=!on}
+// FTMS „Set Target Resistance Level“ – колелата го приемат в различен формат; пробваме поред, докато колелото каже „успех“, и го помним
+const FMTS=[v=>[0x04,v&255,(v>>8)&255],v=>[0x04,v&255],n=>[0x04,n&255],n=>[0x04,n&255,0]];let useSimForLevel=false;
+function sendRes(n){lastRes=n;if(useSimForLevel){const g=(n-3)*1.5;return setGrade(g)}const raw=fmt<2?Math.round(n*scale):n;return write(FMTS[fmt](raw))}
 async function setLvl(n,quiet){n=Math.max(1,Math.min(MAX,Math.round(n)));lvl=n;$('lv').textContent=n;for(const b of $('grid').children)b.classList.toggle('on',+b.dataset.l===n);
-  if(!quiet)LS.set('veloLvl',n);if(cp){const v=n*scale;await write([0x04,v&255,(v>>8)&255])}}
+  if(!quiet)LS.set('veloLvl',n);if(cp)await sendRes(n)}
 async function setGrade(g){if(!cp)return;const v=Math.round(g*100);await write([0x11,0,0,v&255,(v>>8)&255,40,51])}
-setInterval(()=>{if(t0)$('tm').textContent=mmss((Date.now()-t0)/1000)},1000);
+setInterval(()=>{$('tm').textContent=rec&&rec.p&&rec.p.length?mmss((rec.p[rec.p.length-1][0]-rec.s)/1000):'0:00'},1000);
 document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&cp)try{wake=await navigator.wakeLock.request('screen')}catch(e){}});
 
 function grid(){$('grid').innerHTML=Array.from({length:MAX},(_,i)=>`<button ${cp?'':'disabled'} data-l="${i+1}">${i+1}</button>`).join('')}
