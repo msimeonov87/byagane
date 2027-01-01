@@ -870,10 +870,68 @@ const cps=ta.value.split(/\\r?\\n/).map(l=>l.split(/[;\t]/)).filter(x=>x.length>
 m.textContent='Записвам…';const r=await fetch('/admin/cps',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({race:n,cps})});const j=await r.json();m.textContent=j.ok?'✓ Запазено.':'Грешка';if(j.ok)setTimeout(()=>location.reload(),500)})</script>`;
 }
 
+// ── Strava: качване на каранията от велоергометъра (velo.html) ──
+// Client ID/Secret на личното Strava API приложение се въвеждат от бегача на /strava (пазят се само в config.json).
+const STRAVA_CB = 'https://misho.backyard-ultra.bg/strava/cb';
+const okApp = k => !!cfg.appKey && k === cfg.appKey;
+async function stravaToken() {
+  const s = cfg.strava || {}; if (!s.refresh) throw new Error('Strava не е свързана – отвори „Свържи Strava“ във Вело.');
+  if (s.access && s.exp > Date.now() / 1000 + 120) return s.access;
+  const r = await fetch('https://www.strava.com/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: s.id, client_secret: s.secret, grant_type: 'refresh_token', refresh_token: s.refresh }) });
+  const j = await r.json(); if (!j.access_token) throw new Error('Strava: ' + (j.message || r.status));
+  Object.assign(cfg.strava, { access: j.access_token, refresh: j.refresh_token || s.refresh, exp: j.expires_at }); saveCfg(); return j.access_token;
+}
+async function stravaUpload(o) {
+  const tok = await stravaToken(), fd = new FormData();
+  fd.append('file', new Blob([o.tcx], { type: 'application/xml' }), 'velo.tcx'); fd.append('data_type', 'tcx'); fd.append('name', String(o.name || 'Вело').slice(0, 100)); fd.append('trainer', '1');
+  if (o.ext) fd.append('external_id', String(o.ext).slice(0, 60));
+  const r = await fetch('https://www.strava.com/api/v3/uploads', { method: 'POST', headers: { Authorization: 'Bearer ' + tok }, body: fd }), j = await r.json();
+  if (!j.id) throw new Error('Strava: ' + (j.error || j.message || r.status));
+  for (let i = 0; i < 8; i++) { await new Promise(x => setTimeout(x, 2500));
+    const c = await (await fetch('https://www.strava.com/api/v3/uploads/' + j.id, { headers: { Authorization: 'Bearer ' + tok } })).json();
+    if (c.activity_id) return { ok: true, url: 'https://www.strava.com/activities/' + c.activity_id };
+    if (c.error) throw new Error('Strava: ' + c.error); }
+  return { ok: true, msg: 'Качено – Strava още го обработва.' };
+}
+const stPage = (b) => `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=robots content=noindex><title>Strava</title><style>body{font:16px system-ui;max-width:560px;margin:20px auto;padding:0 14px;color:#1d1d1b}input{font:inherit;width:100%;padding:10px;margin:6px 0;border:1px solid #ccc;border-radius:10px}button,a.b{display:inline-block;font:inherit;background:#fc4c02;color:#fff;border:0;border-radius:12px;padding:12px 16px;text-decoration:none;margin-top:8px}.m{color:#666;font-size:14px}code{background:#f2f2f2;padding:1px 4px;border-radius:4px}</style>${b}`;
+
 http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x'), q = u.searchParams;
   const send = (code, type, b, h) => { res.writeHead(code, Object.assign({ 'Content-Type': type, 'Cache-Control': 'no-store' }, h || {})); res.end(b); };
   try {
+    if (u.pathname.startsWith('/strava') || u.pathname === '/api/velo-upload' || u.pathname === '/api/strava-status') {
+      const rb = () => new Promise(r => { let b = ''; req.on('data', d => { b += d; if (b.length > 2e7) req.destroy(); }); req.on('end', () => r(b)); });
+      const CORS = { 'Access-Control-Allow-Origin': '*' };
+      if (u.pathname === '/api/strava-status') return send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: okApp(q.get('k')), linked: !!(cfg.strava && cfg.strava.refresh), athlete: (cfg.strava && cfg.strava.who) || '' }), CORS);
+      if (u.pathname === '/api/velo-upload' && req.method === 'POST') {
+        let o; try { o = JSON.parse(await rb()); } catch (e) { return send(400, 'application/json', '{"ok":false,"msg":"bad json"}', CORS); }
+        if (!okApp(o.k)) return send(403, 'application/json; charset=utf-8', '{"ok":false,"msg":"Грешен ключ – отвори Вело от приложението „Бягане“ поне веднъж."}', CORS);
+        try { const r = await stravaUpload(o); log('вело → Strava', r.url || r.msg); return send(200, 'application/json; charset=utf-8', JSON.stringify(r), CORS); }
+        catch (e) { log('вело → Strava грешка', e.message); return send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: false, msg: e.message }), CORS); }
+      }
+      if (u.pathname === '/strava/setup' && req.method === 'POST') {
+        const f = new URLSearchParams(await rb()); if (!okApp(f.get('k'))) return send(403, 'text/plain; charset=utf-8', 'Грешен ключ');
+        cfg.strava = Object.assign({}, cfg.strava || {}, { id: String(f.get('id') || '').trim(), secret: String(f.get('secret') || '').trim(), refresh: '', access: '' }); saveCfg();
+        res.writeHead(302, { Location: '/strava?k=' + encodeURIComponent(f.get('k')) }); return res.end();
+      }
+      if (u.pathname === '/strava/go') { if (!okApp(q.get('k')) || !cfg.strava || !cfg.strava.id) return send(403, 'text/plain; charset=utf-8', 'Грешен ключ');
+        cfg.strava.state = crypto.randomBytes(12).toString('hex'); cfg.strava.back = q.get('k'); saveCfg();
+        res.writeHead(302, { Location: 'https://www.strava.com/oauth/authorize?' + new URLSearchParams({ client_id: cfg.strava.id, response_type: 'code', redirect_uri: STRAVA_CB, approval_prompt: 'auto', scope: 'activity:write,activity:read', state: cfg.strava.state }) }); return res.end(); }
+      if (u.pathname === '/strava/cb') {
+        const s = cfg.strava || {}; if (!s.state || q.get('state') !== s.state) return send(403, 'text/html; charset=utf-8', stPage('<h2>Грешна заявка</h2><p>Започни отново от Вело → „Свържи Strava“.</p>'));
+        if (!q.get('code') || !/activity:write/.test(q.get('scope') || '')) return send(200, 'text/html; charset=utf-8', stPage('<h2>Не е разрешено качване</h2><p>В Strava остави отметката за качване на активности и опитай пак.</p>'));
+        const r = await fetch('https://www.strava.com/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: s.id, client_secret: s.secret, code: q.get('code'), grant_type: 'authorization_code' }) }), j = await r.json();
+        if (!j.refresh_token) return send(200, 'text/html; charset=utf-8', stPage('<h2>Strava отказа</h2><p class=m>' + String(j.message || r.status).replace(/</g, '&lt;') + '</p>'));
+        Object.assign(cfg.strava, { refresh: j.refresh_token, access: j.access_token, exp: j.expires_at, who: j.athlete ? (j.athlete.firstname + ' ' + j.athlete.lastname).trim() : '', state: '' }); saveCfg();
+        return send(200, 'text/html; charset=utf-8', stPage('<h2>✅ Strava е свързана</h2><p>Каранията от „Вело“ ще се качват автоматично. Можеш да затвориш тази страница.</p><a class=b href="https://msimeonov87.github.io/byagane/velo.html">Към Вело</a>'));
+      }
+      if (u.pathname === '/strava') { const k = q.get('k'); if (!okApp(k)) return send(403, 'text/html; charset=utf-8', stPage('<h2>Нужен е ключ</h2><p>Отвори тази страница от Вело → „Свържи Strava“.</p>'));
+        const s = cfg.strava || {}, ke = encodeURIComponent(k);
+        if (s.refresh) return send(200, 'text/html; charset=utf-8', stPage(`<h2>✅ Strava е свързана</h2><p>${(s.who || '').replace(/</g, '&lt;')}</p><p class=m>Каранията от Вело се качват автоматично.</p><a class=b href="/strava/go?k=${ke}">Свържи отново</a>`));
+        if (s.id && s.secret && !q.get('edit')) return send(200, 'text/html; charset=utf-8', stPage(`<h2>Последна стъпка</h2><p>Натисни и в Strava разреши достъпа (с отметката за качване на активности).</p><a class=b href="/strava/go?k=${ke}">Свържи Strava</a><p class=m style="margin-top:20px"><a href="/strava?k=${ke}&edit=1">Смени Client ID / Secret</a></p>`));
+        return send(200, 'text/html; charset=utf-8', stPage(`<h2>Свържи Strava</h2><ol><li>Отвори <a href="https://www.strava.com/settings/api" target=_blank>strava.com/settings/api</a> и създай приложение:<br><span class=m>Application Name: <code>Мишо Вело</code> · Category: <code>Training</code> · Website: <code>https://misho.backyard-ultra.bg</code> · <b>Authorization Callback Domain: <code>misho.backyard-ultra.bg</code></b></span></li><li>Копирай оттам <b>Client ID</b> и <b>Client Secret</b> тук:</li></ol><form method=post action="/strava/setup"><input type=hidden name=k value="${k.replace(/"/g, '')}"><input name=id placeholder="Client ID" inputmode=numeric required><input name=secret placeholder="Client Secret" required autocomplete=off><button>Запази</button></form><p class=m>Пазят се само на твоя сървър.</p>`));
+      }
+    }
     if (u.pathname === '/api/live') {
       if (q.get('setlive')) {   // от run.html?set=1 – само връзки на COROS
         try { cfg.liveUrl = await resolveCoros(q.get('setlive')); saveCfg(); setTimeout(poll, 100); return send(200, 'application/json', JSON.stringify({ ok: true, msg: 'Връзката е запазена. Щом пуснеш live track, ще се появи.' })); }
