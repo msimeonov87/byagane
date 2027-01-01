@@ -37,6 +37,7 @@ body.ride #cbub{display:none}
 #hud .bot{display:flex;flex-direction:column;gap:6px}#hud .btns{display:grid;grid-template-columns:70px 1fr 1fr 70px 56px;gap:6px}#hud .btns button{font-size:20px;font-weight:700;padding:12px 0}
 #hud .x{position:absolute;top:10px;right:10px}
 
+#cdn{position:fixed;inset:0;z-index:800;background:rgba(0,0,0,.7);display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--ac)}#cdn b{font-size:180px;line-height:1;font-variant-numeric:tabular-nums}#cdn button{margin-top:24px;font-size:18px}
 .hide{display:none!important}
 </style></head><body><div class="w">
 <div class="row"><div><h1>🚴 Вело</h1><button id="inst" class="hide" style="padding:4px 10px;font-size:13px;margin-top:4px">📲 Инсталирай</button><div class="mu" id="msg">Свържи колелото, после избери режим.</div></div><button id="conn" class="pri" style="flex:0 0 auto">Свържи</button></div>
@@ -74,7 +75,7 @@ body.ride #cbub{display:none}
     <div id="map"></div><div class="row"><label class="mu" style="flex:0 0 auto"><input type="checkbox" id="fol" checked style="width:auto"> следвай ме</label><span class="mu" id="mapNote"></span><button id="bigMap" style="flex:0 0 auto;padding:6px 10px">⤢ Цял екран</button></div><div id="tkProf"></div>
     <div class="st" style="margin-top:6px"><div><span class="mu">Наклон</span><b id="tkG">–</b></div><div><span class="mu">Минати</span><b id="tkD">0,0</b></div><div><span class="mu">Остават</span><b id="tkR">–</b></div><div><span class="mu">Изкачено</span><b id="tkE">0 м</b></div></div>
     <div style="margin-top:10px"><div class="row"><span class="mu">Трудност</span><b id="dfV" style="flex:0 0 auto">50%</b></div><input type="range" id="df" min="10" max="100" step="10" value="50" style="padding:0"></div>
-    <div id="baseBox" style="margin-top:6px"><div class="row"><span class="mu">Степен на равното</span><b id="bsV" style="flex:0 0 auto">3</b></div><input type="range" id="bs" min="1" max="10" step="1" value="3" style="padding:0"></div>
+    <div id="baseBox" style="margin-top:6px"><div class="row"><span class="mu">Степен на равното</span><b id="bsV" style="flex:0 0 auto">3</b></div><input type="range" id="bs" min="1" max="15" step="1" value="3" style="padding:0"></div>
     <div class="row" style="margin-top:8px"><button class="pri" id="tkGo">Старт</button><button id="tkStop">Край</button></div>
     <div id="tkWait" class="hide" style="margin-top:6px;color:#ffd60a">▶ Старт е натиснат – завърти педалите, за да тръгне точката.</div><div class="mu" id="tkMode" style="margin-top:6px"></div>
   </div>
@@ -87,6 +88,7 @@ body.ride #cbub{display:none}
  <div class="bot"><div class="box" id="hProf" style="padding:4px 6px"></div>
   <div class="box btns"><button id="hDn">−</button><button id="hPause" class="pri">Пауза</button><button id="hEnd">Край</button><button id="hUp">+</button><button id="hMin" title="Малък екран">↙</button></div></div>
 </div>
+<div id="cdn" class="hide"><span class="mu" style="font-size:20px">Тръгваме след</span><b id="cdnN">10</b><span class="mu" id="cdnL" style="font-size:18px"></span><button id="cdnX">Отказ</button></div>
 <a id="cbub" href="https://claude.ai/code/session_012ZTSVXTnyGc7avjhkygQdG" target="_blank" rel="noopener" aria-label="Пиши на треньора">💬</a>
 <script>
 const FTMS=0x1826,CP=0x2ad9,RNG=0x2ad6,BIKE=0x2ad2,FEAT=0x2acc;
@@ -209,9 +211,16 @@ $('tkBack').onclick=()=>{trk.on=false;$('tkRun').classList.add('hide');$('tkPick
 $('df').value=LS.get('veloDf',50);$('bs').value=LS.get('veloBase',3);
 const upd=()=>{$('dfV').textContent=$('df').value+'%';$('bsV').textContent=$('bs').value;LS.set('veloDf',+$('df').value);LS.set('veloBase',+$('bs').value);if(trk.on)trk.sentAt=0};
 $('df').oninput=upd;$('bs').oninput=upd;upd();
-function bump(n){if(sim){$('df').value=Math.max(10,Math.min(100,+$('df').value+n*10))}else $('bs').value=Math.max(1,Math.min(10,+$('bs').value+n));upd()}
-$('tkGo').onclick=()=>{if(!cp){msg('Първо свържи колелото.');$('tkMode').innerHTML='<b style="color:#ff7a59">Колелото не е свързано.</b> Натисни жълтия бутон „Свържи“ най-горе и избери колелото от списъка, после пак „Старт“.';scrollTo({top:0,behavior:'smooth'});if(navigator.vibrate)navigator.vibrate(200);return}if(!trk.t)return;$('fol').checked=true;trk.on=!trk.on;trk.lastT=Date.now();trk.lastDist=live.dist;$('tkGo').textContent=trk.on?'Пауза':'Продължи';if(trk.on){tickTk();if(!document.body.classList.contains('ride'))rideOn()}hudUpd()};
-$('tkStop').onclick=()=>{trk.on=false;trk.d=0;trk.up=0;trk.lastE=null;$('tkGo').textContent='Старт';if(cp&&sim)setGrade(0);if(trk.t){$('tkProf').innerHTML=prof(trk.t,0);moveMap(trk.t,0)}};
+function bump(n){if(sim){$('df').value=Math.max(10,Math.min(100,+$('df').value+n*10))}else $('bs').value=Math.max(1,Math.min(MAX,+$('bs').value+n));upd()}
+let cdT=null;$('cdnX').onclick=()=>{clearInterval(cdT);cdT=null;$('cdn').classList.add('hide')};
+function countdown(){const L0=lvl;setLvl(L0,true);rideOn();let n=10;$('cdnN').textContent=n;$('cdnL').textContent='Степен '+L0;$('cdn').classList.remove('hide');if(navigator.vibrate)navigator.vibrate(150);
+  cdT=setInterval(()=>{n--;if(n>0){$('cdnN').textContent=n;if(navigator.vibrate)navigator.vibrate(n<=3?300:80);return}
+    clearInterval(cdT);cdT=null;$('cdn').classList.add('hide');if(navigator.vibrate)navigator.vibrate([200,100,400]);
+    // старт директно на избраната степен: „степента на равното“ се нагласява така, че на сегашния наклон да е точно L0
+    const k=+$('df').value/100,g0=gradeAt(trk.t.p,trk.d);if(!sim){$('bs').value=Math.max(1,Math.min(MAX,Math.round(L0-g0*k)));upd();trk.sent=L0}else trk.sent=null;
+    trk.started=true;trk.on=true;trk.lastT=Date.now();trk.lastDist=live.dist;trk.sentAt=Date.now();$('tkGo').textContent='Пауза';tickTk();hudUpd()},1000)}
+$('tkGo').onclick=()=>{if(cdT)return;if(cp&&trk.t&&!trk.on&&!trk.started){countdown();return}if(!cp){msg('Първо свържи колелото.');$('tkMode').innerHTML='<b style="color:#ff7a59">Колелото не е свързано.</b> Натисни жълтия бутон „Свържи“ най-горе и избери колелото от списъка, после пак „Старт“.';scrollTo({top:0,behavior:'smooth'});if(navigator.vibrate)navigator.vibrate(200);return}if(!trk.t)return;$('fol').checked=true;trk.on=!trk.on;trk.lastT=Date.now();trk.lastDist=live.dist;$('tkGo').textContent=trk.on?'Пауза':'Продължи';if(trk.on){tickTk();if(!document.body.classList.contains('ride'))rideOn()}hudUpd()};
+$('tkStop').onclick=()=>{trk.on=false;trk.started=false;trk.d=0;trk.up=0;trk.lastE=null;$('tkGo').textContent='Старт';if(cp&&sim)setGrade(0);if(trk.t){$('tkProf').innerHTML=prof(trk.t,0);moveMap(trk.t,0)}};
 function tickTk(){if(!trk.on)return;const now=Date.now(),dt=(now-trk.lastT)/1000;trk.lastT=now;
   let dd;if(live.dist!=null&&trk.lastDist!=null&&live.dist>=trk.lastDist&&live.dist-trk.lastDist<200)dd=live.dist-trk.lastDist;else dd=live.spd/3.6*dt;trk.lastDist=live.dist;
   const t=trk.t,L=t.p[t.p.length-1][0];trk.d=Math.min(L,trk.d+dd);
