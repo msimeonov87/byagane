@@ -39,6 +39,7 @@ body.ride #cbub{display:none}
 
 #cdn{position:fixed;inset:0;z-index:800;background:rgba(0,0,0,.7);display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--ac)}#cdn b{font-size:180px;line-height:1;font-variant-numeric:tabular-nums}#cdn button{margin-top:24px;font-size:18px}
 .tkrow{display:flex;gap:8px;align-items:stretch;margin:8px 0}.list .tkrow button{margin:0}.list .tkrow .tkb{flex:1 1 auto;width:auto;min-width:0;text-align:left}.list .tkrow .del{flex:0 0 64px;width:64px;text-align:center;padding:0}
+.ride-i{display:flex;gap:8px;align-items:center;border-top:1px solid var(--ln);padding:8px 0}.ride-i:first-child{border-top:0}.ride-i .inf{flex:1;min-width:0}.ride-i .inf b{display:block;color:var(--tx)}.ride-i button{flex:0 0 auto;padding:8px 12px}.ride-i a{color:var(--ac)}
 .hide{display:none!important}
 </style></head><body><div class="w">
 <div class="row"><div><h1>🚴 Вело</h1><button id="inst" class="hide" style="padding:4px 10px;font-size:13px;margin-top:4px">📲 Инсталирай</button><div class="mu" id="msg">Свържи колелото, после избери режим.</div></div><button id="conn" class="pri" style="flex:0 0 auto">Свържи</button></div>
@@ -47,8 +48,10 @@ body.ride #cbub{display:none}
 <div class="st"><div><span class="mu">Време</span><b id="tm">0:00</b></div><div><span class="mu">Каданс</span><b id="cd">–</b></div><div><span class="mu">Ватове</span><b id="pw">–</b></div><div><span class="mu">км/ч</span><b id="sp">–</b></div></div>
 
 <div class="card" id="recBox"><div class="row"><div><b id="recT">Запис</b><div class="mu" id="recS">Записът тръгва сам, щом завъртиш педалите.</div></div></div>
-<div class="row" style="margin-top:8px"><button class="pri" id="recUp" disabled>Край и качи в Strava</button><button id="recX" class="hide" style="flex:0 0 auto">🗑 Изтрий записа</button><button id="recDl" class="hide">Свали файла</button></div>
+<div class="row" style="margin-top:8px"><button class="pri" id="recUp" disabled>⏹ Край на карането</button><button id="recX" class="hide" style="flex:0 0 auto">🗑 Изтрий записа</button></div>
+<label class="mu" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="autoUp" style="width:auto"> Качвай автоматично в Strava при край</label>
 <div class="mu" id="stS" style="margin-top:6px"></div></div>
+<div class="card" id="ridesBox"><h3 style="margin-top:0">Моите карания</h3><div id="rides" class="mu">Още няма карания.</div></div>
 <div class="tabs" id="tabs"><button data-m="man" aria-pressed="true">Ръчно</button><button data-m="wo">Тренировка</button><button data-m="trk">Трак (GPX)</button></div>
 
 <section id="m-man" class="card"><div class="grid" id="grid"></div></section>
@@ -68,7 +71,7 @@ body.ride #cbub{display:none}
   </div>
 </section>
 
-<div class="mu" id="ver" style="text-align:center;font-size:12px;order:99">Версия 01.01 18:17</div>
+<div class="mu" id="ver" style="text-align:center;font-size:12px;order:99">Версия 01.01 18:23</div>
 <section id="m-trk" class="card hide">
   <div id="tkPick"><h3>Тракове</h3><div class="list" id="tkItems"></div>
     <button class="pri" id="tkUp" style="width:100%">+ Качи GPX (може няколко наведнъж)</button><input type="file" id="tkFile" multiple accept=".gpx,application/gpx+xml,application/xml,text/xml" class="hide"></div>
@@ -170,7 +173,7 @@ function startWo(i){if(!cp){msg('Първо свържи колелото.');ret
   $('woName').textContent=w.n;$('woList').classList.add('hide');$('woRun').classList.remove('hide');$('woPause').textContent='Пауза';tickWo()}
 function tickWo(){if(!run)return;const now=Date.now();if(!run.paused)run.el+=(now-run.last)/1000;run.last=now;
   const S=run.w.s,tot=S.reduce((a,x)=>a+x[0]*60,0);let acc=0,k=S.length-1;for(let j=0;j<S.length;j++){if(run.el<acc+S[j][0]*60){k=j;break}acc+=S[j][0]*60}
-  if(run.el>=tot){$('woNow').textContent='Готово 🎉 Качвам в Strava…';$('woNext').textContent='';$('woBar').style.width='100%';run=null;setTimeout(()=>{if(rec&&rec.p.length>=30)$('recUp').onclick()},1500);return}
+  if(run.el>=tot){$('woNow').textContent='Готово 🎉';$('woNext').textContent='';$('woBar').style.width='100%';run=null;setTimeout(finishRec,1500);return}
   if(k!==run.step){run.step=k;setLvl(S[k][1],true);if(navigator.vibrate)navigator.vibrate(300)}
   const left=acc+S[k][0]*60-run.el;$('woNow').textContent=`Степен ${S[k][1]} · още ${mmss(left)}`+(S[k][2]?` · ${S[k][2]}`:'');
   $('woNext').textContent=S[k+1]?`След това: ${S[k+1][0]} мин @ ${S[k+1][1]}`+(S[k+1][2]?` (${S[k+1][2]})`:''):'Последна стъпка';$('woBar').style.width=(run.el/tot*100)+'%';setTimeout(tickWo,500)}
@@ -254,7 +257,7 @@ function tickTk(){if(!trk.on)return;const now=Date.now(),dt=(now-trk.lastT)/1000
   if(now-trk.sentAt>3000){trk.sentAt=now;
     if(sim){const gs=Math.round(g*k*10)/10;if(gs!==trk.sent){trk.sent=gs;setGrade(gs)}}
     else{const n=Math.max(1,Math.min(MAX,Math.round(+$('bs').value+g*k)));if(n!==trk.sent){trk.sent=n;setLvl(n,true)}}}
-  if(trk.d>=L){trk.on=false;$('tkGo').textContent='Старт';msg('Тракът е завършен 🎉 Качвам в Strava…');setTimeout(()=>{if(rec&&rec.p.length>=30)$('recUp').onclick()},1500);if(navigator.vibrate)navigator.vibrate([300,200,300]);return}
+  if(trk.d>=L){trk.on=false;$('tkGo').textContent='Старт';msg('Тракът е завършен 🎉');setTimeout(finishRec,1500);if(navigator.vibrate)navigator.vibrate([300,200,300]);return}
   setTimeout(tickTk,1000)}
 
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});let bip=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();bip=e;$('inst').classList.remove('hide')});$('inst').onclick=async()=>{if(!bip)return;bip.prompt();await bip.userChoice;bip=null;$('inst').classList.add('hide')};
@@ -276,15 +279,25 @@ function tcx(r){const iso=t=>new Date(t).toISOString().replace(/\.\d+Z$/,'Z'),P=
   return '<?xml version="1.0" encoding="UTF-8"?>\n<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2" xmlns:ns3="http://www.garmin.com/xmlschemas/ActivityExtension/v2"><Activities><Activity Sport="Biking"><Id>'+iso(r.s)+'</Id><Lap StartTime="'+iso(r.s)+'"><TotalTimeSeconds>'+Math.round(tot)+'</TotalTimeSeconds><DistanceMeters>'+Math.round(r.d)+'</DistanceMeters><Calories>0</Calories><Intensity>Active</Intensity><TriggerMethod>Manual</TriggerMethod><Track>'+
   P.map(x=>'<Trackpoint><Time>'+iso(x[0])+'</Time>'+(x[5]!=null?'<AltitudeMeters>'+x[5]+'</AltitudeMeters>':'')+'<DistanceMeters>'+x[4]+'</DistanceMeters><Cadence>'+x[2]+'</Cadence><Extensions><ns3:TPX><ns3:Speed>'+x[3]+'</ns3:Speed><ns3:Watts>'+x[1]+'</ns3:Watts></ns3:TPX></Extensions></Trackpoint>').join('')+
   '</Track></Lap></Activity></Activities></TrainingCenterDatabase>'}
-$('recUp').onclick=async()=>{if(!rec)return;const r=rec;$('recUp').disabled=true;$('recS').textContent='Качвам в Strava…';
+let rides=LS.get('veloRides',[]);$('autoUp').checked=LS.get('veloAutoUp',true);$('autoUp').onchange=()=>LS.set('veloAutoUp',$('autoUp').checked);
+function saveRides(){rides=rides.slice(0,15);try{localStorage.setItem('veloRides',JSON.stringify(rides))}catch(e){rides.forEach((r,i)=>{if(i>2&&r.st==='up')delete r.p});LS.set('veloRides',rides)}}
+function ridesUI(){const h=s=>String(s).replace(/</g,'&lt;');$('rides').innerHTML=rides.length?rides.map((r,i)=>{const d=new Date(r.s),dd=d.toLocaleDateString('bg-BG',{day:'2-digit',month:'2-digit'})+' '+d.toLocaleTimeString('bg-BG',{hour:'2-digit',minute:'2-digit'});
+  const st=r.st==='up'?(r.url?'✅ <a href="'+r.url+'" target="_blank">в Strava</a>':'✅ качено'):r.st==='busy'?'⏳ качвам…':r.st==='err'?'⚠ '+h(r.err||'не се качи'):'не е качено';
+  return `<div class="ride-i"><div class="inf"><b>${h(r.n)}</b>${dd} · ${mmss(r.dur)} · ${f1(r.d/1000)} км · ср. ${r.w} W · ${st}</div>${r.st!=='up'&&r.p?`<button data-up="${i}" class="pri">⬆ Strava</button>`:''}<button data-rm="${i}">🗑</button></div>`}).join(''):'Още няма карания.'}
+async function uploadRide(r){if(!r.p||r.p.length<30){r.st='err';r.err='твърде кратко';saveRides();ridesUI();return}r.st='busy';ridesUI();
   try{const j=await(await fetch(SRV+'/api/velo-upload',{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({k:KEY,name:r.n,tcx:tcx(r),ext:'velo-'+r.s})})).json();
-    if(!j.ok)throw new Error(j.msg||'грешка');rec=null;LS.set('veloRec',null);recUI();$('recS').innerHTML=j.url?'✅ Качено: <a href="'+j.url+'" style="color:#ffd60a">виж в Strava</a>':'✅ '+j.msg;$('recDl').classList.add('hide')}
-  catch(e){$('recS').textContent='Не се качи: '+e.message;$('recUp').disabled=false;$('recDl').classList.remove('hide')}};
-let recXc=0;$('recX').onclick=()=>{if(!rec)return;if(Date.now()-recXc>3000){recXc=Date.now();$('recX').textContent='Сигурен? Натисни пак';setTimeout(()=>$('recX').textContent='🗑 Изтрий записа',3000);return}rec=null;LS.set('veloRec',null);recUI();$('recX').textContent='🗑 Изтрий записа';$('recS').textContent='Записът е изтрит – нищо не е качено.';$('recDl').classList.add('hide')};
-$('recDl').onclick=()=>{if(!rec)return;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([tcx(rec)],{type:'application/xml'}));a.download='velo-'+new Date(rec.s).toISOString().slice(0,16).replace(/[:T]/g,'-')+'.tcx';a.click()};
+    if(!j.ok)throw new Error(j.msg||'грешка');r.st='up';r.url=j.url||'';delete r.err;delete r.p}catch(e){r.st='err';r.err=e.message}saveRides();ridesUI()}
+function finishRec(){if(!rec)return;const r=rec;rec=null;LS.set('veloRec',null);const P=r.p,dur=P.length?(P[P.length-1][0]-r.s)/1000:0;
+  const e={s:r.s,n:r.n,d:r.d,dur,w:P.length?Math.round(P.reduce((a,x)=>a+x[1],0)/P.length):0,p:P,st:'new'};rides.unshift(e);saveRides();recUI();ridesUI();
+  $('recS').textContent='Карането е в „Моите карания“.';if($('autoUp').checked&&P.length>=30)uploadRide(e)}
+$('recUp').onclick=finishRec;
+$('rides').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.up!=null){uploadRide(rides[+b.dataset.up]);return}
+  const i=+b.dataset.rm;if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Изтрий?';setTimeout(()=>{if(b.isConnected){b.dataset.c='';b.textContent='🗑'}},3000);return}
+  rides.splice(i,1);saveRides();ridesUI()};
+let recXc=0;$('recX').onclick=()=>{if(!rec)return;if(Date.now()-recXc>3000){recXc=Date.now();$('recX').textContent='Сигурен? Натисни пак';setTimeout(()=>$('recX').textContent='🗑 Изтрий записа',3000);return}rec=null;LS.set('veloRec',null);recUI();$('recX').textContent='🗑 Изтрий записа';$('recS').textContent='Записът е изтрит – нищо не е качено.';};
 async function stStatus(){if(!KEY){$('stS').innerHTML='Вело още няма ключ на това устройство. На телефона отвори „Бягане“ → „Таблица“ → „📲 Линк за друго устройство“ и отвори линка тук. Или постави ключа:<div class="row" style="margin-top:6px"><input id="vk" placeholder="ключ (32 знака)" autocomplete="off"><button id="vkok" style="flex:0 0 auto">OK</button></div>';$('vkok').onclick=()=>{const v=$('vk').value.trim();if(/^[0-9a-f]{32}$/.test(v)){try{localStorage.setItem('byagane_t',v)}catch(e){}location.reload()}else alert('Ключът не е верен.')};return}
   try{const rs=await fetch(SRV+'/api/strava-status?k='+encodeURIComponent(KEY));if(rs.status===404){$('stS').textContent='Сървърът е стара версия – обнови го до v=18, за да се появи „Свържи Strava“.';return}const j=await rs.json();
     $('stS').innerHTML=j.linked?'Strava: свързана ✓ '+(j.athlete||''):'<a href="'+SRV+'/strava?k='+encodeURIComponent(KEY)+'" style="display:block;text-align:center;background:#fc4c02;color:#fff;border-radius:12px;padding:10px;text-decoration:none;font-weight:700">🔗 Свържи Strava</a><span>Еднократно – после каранията се качват сами.</span>'}catch(e){$('stS').textContent='Няма връзка със сървъра.'}}
-if(rec&&rec.p&&rec.p.length)$('recS').textContent='Има незавършен запис – можеш да го качиш.';recUI();if(rec&&rec.p&&rec.p.length>=30)$('recUp').disabled=false;stStatus();
+if(rec&&rec.p&&rec.p.length)$('recS').textContent='Има незавършен запис – можеш да го качиш.';recUI();if(rec&&rec.p&&rec.p.length>=30)$('recUp').disabled=false;stStatus();ridesUI();
 
 </script></body></html>
