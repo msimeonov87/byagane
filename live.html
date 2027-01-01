@@ -335,10 +335,10 @@ async function splitEle(bounds){if(bounds)SPBND=bounds;if(ELB||!TRACK.length)ret
     ELERR='';splitsRender();if(DONE)drawRunProfile()}catch(e){ELERR=String(e&&e.message||e);splitsRender()}finally{ELB=false}}
 setInterval(()=>{if(!ELB&&SPBND.some(b=>!SPE[b.i])&&Date.now()-ELAT>30e3)splitEle()},10e3);
 function kmAtT(t){const M=SPM;if(t<=SPT0)return 0;let i=M.findIndex(x=>x>=t);if(i<0)return M.length*SPST;const a=i?M[i-1]:SPT0;return (i+(t-a)/Math.max(1,M[i]-a))*SPST}
-function paceChart(){if(SPR.length<2)return '';const W=640,H=170,pl=40,pr=40,pt=10,pb=22,iw=W-pl-pr,ih=H-pt-pb,n=SPN;
-  const ps=SPR.map(r=>r[1]),med=[...ps].sort((a,b)=>a-b)[ps.length>>1],pMax=Math.min(Math.max(...ps),med*1.6),pMin=Math.min(...ps);
+function paceChart(){const SPR_=SPR.filter(r=>!r[3]);if(SPR_.length<2)return '';const W=640,H=170,pl=40,pr=40,pt=10,pb=22,iw=W-pl-pr,ih=H-pt-pb,n=SPN;
+  const ps=SPR_.map(r=>r[1]),med=[...ps].sort((a,b)=>a-b)[ps.length>>1],pMax=Math.min(Math.max(...ps),med*1.6),pMin=Math.min(...ps);
   const x=k=>pl+k/n*iw,yp=p=>pt+ih-(0.15+0.8*(pMax-Math.min(p,pMax))/Math.max(1,pMax-pMin))*ih;
-  let g='';SPR.forEach(([i,d])=>{const y=yp(d);g+=`<rect x="${(x(i-1)+1).toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(1,iw/n-2).toFixed(1)}" height="${(pt+ih-y).toFixed(1)}" rx="2" fill="#ffd60a" stroke="#8a6d00" stroke-width=".6"><title>Км ${i}: ${pfmt(d)} мин/км</title></rect>`});
+  let g='';SPR_.forEach(([i,d])=>{const y=yp(d);g+=`<rect x="${(x(i-1)+1).toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(1,iw/n-2).toFixed(1)}" height="${(pt+ih-y).toFixed(1)}" rx="2" fill="#ffd60a" stroke="#8a6d00" stroke-width=".6"><title>Км ${i}: ${pfmt(d)} мин/км</title></rect>`});
   let el='',lab='';const E=ELS&&ELS.map(p=>[kmAtT(p[2]),ELC.get(ek(p))]).filter(q=>q[1]!=null&&q[0]<=n);
   if(E&&E.length>2){const a=Math.min(...E.map(q=>q[1])),b=Math.max(...E.map(q=>q[1])),ye=v=>pt+ih-(v-a)/Math.max(10,b-a)*ih*0.9;
     el=`<polyline fill="none" stroke="#1e6fd9" stroke-width="2" stroke-linejoin="round" points="${E.map(q=>x(q[0]).toFixed(1)+','+ye(q[1]).toFixed(1)).join(' ')}"/>`;
@@ -348,17 +348,21 @@ function paceChart(){if(SPR.length<2)return '';const W=640,H=170,pl=40,pr=40,pt=
   <div class="mute" style="font-size:12px;margin-top:2px"><span style="display:inline-block;width:10px;height:10px;background:#ffd60a;border:1px solid #8a6d00;border-radius:2px"></span> пейс на км (по-висок стълб = по-бързо) · <span style="display:inline-block;width:14px;height:2px;background:#1e6fd9;vertical-align:middle"></span> надморска височина</div></div>`}
 function splitsRender(){const el=document.getElementById('splits');if(!el)return;const open=el.querySelector('details')?el.querySelector('details').open:SPN<=30;
   const f=v=>v==null?'<span class="mute">…</span>':v;
-  const rows=SPR.map(([i,d,c])=>{const e=SPE[i];return `<tr${d===SPB?' style="font-weight:600"':''}><td>${i}</td><td class="n">${pfmt(d)}</td><td class="n">${hms(c)}</td></tr>`}).join('');
+  const rows=SPR.map(([i,d,c,fr])=>{const e=SPE[i];return `<tr${d===SPB&&!fr?' style="font-weight:600"':''}><td>${fr?String(i.toFixed(2)).replace('.',','):i}</td><td class="n">${pfmt(d)}</td><td class="n">${hms(c)}</td></tr>`}).join('');
   const tu=SPR.reduce((a,[i])=>a+(SPE[i]?SPE[i][0]:0),0),td=SPR.reduce((a,[i])=>a+(SPE[i]?SPE[i][1]:0),0);
-  el.innerHTML=`<details class="card"${open?' open':''}><summary style="cursor:pointer"><b>По километри</b> <span class="mute">· ${SPN} км · най-бърз ${pfmt(SPB)} мин/км</span></summary><table style="margin-top:6px"><tr class="mute"><td>Км</td><td class="n">Пейс (мин/км)</td><td class="n">Време от старта</td></tr>${rows}</table>${paceChart()}<p class="mute" style="margin:6px 0 0">Пейсът е по GPS следата.</p></details>`}
+  el.innerHTML=`<details class="card"${open?' open':''}><summary style="cursor:pointer"><b>По километри</b> <span class="mute">· ${SPN} км · най-бърз ${pfmt(SPB)} мин/км</span></summary><table style="margin-top:6px"><tr class="mute"><td>Км</td><td class="n">Пейс (мин/км)</td><td class="n">Време от старта</td></tr>${rows}</table>${paceChart()}<p class="mute" style="margin:6px 0 0">Километрите са по часовника, пейсът – по GPS следата.</p></details>`}
 // ── по километри: време, пейс, D+ и D− на всеки км (от отметките на сървъра на всеки 0,25 км) ──
 function drawSplits(j){const el=document.getElementById('splits');if(!el||DEMO)return;const st=j.step||0.25,M=j.marks||[],per=Math.round(1/st);
   const t0=j.detail&&j.detail.startMs?j.detail.startMs/1000:(TRACK.length?TRACK[0][2]:null);if(!t0||M.length<per){el.innerHTML='';return}
   // паузите на часовника (sport_pause_list) не се броят нито в пейса, нито във времето от старта
   const PZ=((j.detail&&Array.isArray(j.detail.pauses))?j.detail.pauses:[]).map(x=>Array.isArray(x)?[+x[0],+x[1]]:[+(x.start_time??x.start??x.startTime??0),+(x.end_time??x.end??x.endTime??0)]).map(([a,b])=>[a>1e12?a/1000:a,b>1e12?b/1000:b]).filter(([a])=>a>0).map(([a,b])=>[a,b>0?b:Infinity]);
   const pz=(a,b)=>PZ.reduce((s,[x,y])=>s+Math.max(0,Math.min(b,y)-Math.max(a,x)),0);
-  const n=Math.floor(M.length/per),k=n+':'+M[M.length-1]+':'+JSON.stringify(PZ);if(k===SPK)return;SPK=k;let prev=t0,best=1e9;const S=[],B=[];
-  for(let i=1;i<=n;i++){const t=M[i*per-1],d=t-prev-pz(prev,t);S.push([i,d,t-t0-pz(t0,t)]);B.push({i,a:prev,b:t});if(d<best)best=d;prev=t}
+  // GPS следата обикновено е малко по-дълга от разстоянието на часовника – километрите се мерят по часовника (GPS разстоянието се мащабира), за да съвпаднат с общото време
+  const kmW=j.detail&&j.detail.km!=null?+j.detail.km:0,kmG=j.gpsKm||M.length*st,R=kmW>0.5&&kmG>0?kmG/kmW:1,fin=j.detail&&+j.detail.status===4;
+  const tAt=dk=>{const x=dk/st,i=Math.floor(x),f=x-i;if(x<=0)return t0;if(i>=M.length)return null;const a=i?M[i-1]:t0,b=M[i];if(f<1e-9)return a;if(b==null)return null;return a+(b-a)*f};
+  const n=kmW>0.5?Math.floor(kmW+1e-9):Math.floor(M.length/per),k=n+':'+M[M.length-1]+':'+kmW+':'+JSON.stringify(PZ);if(k===SPK)return;SPK=k;let prev=t0,best=1e9;const S=[],B=[];
+  for(let i=1;i<=n;i++){const t=tAt(i*R);if(t==null)break;const d=t-prev-pz(prev,t);S.push([i,d,t-t0-pz(t0,t)]);B.push({i,a:prev,b:t});if(d<best)best=d;prev=t}
+  if(fin&&j.detail.sec&&S.length===n){const fr=Math.round((kmW-n)*100)/100,c0=S.length?S[S.length-1][2]:0,d=+j.detail.sec-c0;if(fr>=0.01&&d>0)S.push([n+fr,d/fr,+j.detail.sec,fr])}
   SPR=S;SPB=best;SPN=n;SPM=M;SPT0=t0;SPST=st;splitsRender();splitEle(B)}
 // ── повторение на бягането ──
 let RP={on:false,t:0,sp:300,timer:0,mk:null,cum:null};
