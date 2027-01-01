@@ -236,7 +236,8 @@ function renderShare(){const cv=document.getElementById('shcv');if(!cv||!SHARE)r
   const P=TRACK,mx=lon=>(lon+180)/360*256,my=lat=>{const r=lat*Math.PI/180;return (1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*256};
   let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
   const XY=P.map(p=>{const x=mx(p[1]),y=my(p[0]);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);return [x,y]});
-  const bx=90,by=H>1500?230:(H>1200?110:80),bw=W-180,bh=Math.max(300,H-440-by);let sc=Math.min(bw/Math.max(1e-9,x1-x0),bh/Math.max(1e-9,y1-y0));sc=Math.min(sc,256*Math.pow(2,17));
+  // при 9:16 трасето и числата са в средния квадрат (420–1500), за да се виждат и ако редакторът изреже картинката до квадрат
+  const ST=H>1500,bx=90,by=ST?450:(H>1200?110:80),bw=W-180,bh=ST?600:Math.max(300,H-440-by);let sc=Math.min(bw/Math.max(1e-9,x1-x0),bh/Math.max(1e-9,y1-y0));sc=Math.min(sc,256*Math.pow(2,17));
   const ox=bx+(bw-(x1-x0)*sc)/2,oy=by+(bh-(y1-y0)*sc)/2,X=x=>ox+(x-x0)*sc,Y=y=>oy+(y-y0)*sc;
   if(SHPHOTO){const r=Math.max(W/SHPHOTO.width,H/SHPHOTO.height),w=SHPHOTO.width*r,h=SHPHOTO.height*r;g.drawImage(SHPHOTO,(W-w)/2,(H-h)/2,w,h)}
   else{ // карта отзад (OpenStreetMap, цветна)
@@ -249,17 +250,17 @@ function renderShare(){const cv=document.getElementById('shcv');if(!cv||!SHARE)r
     if(hasF)g.filter='none';
     g.fillStyle='rgba(20,22,26,.12)';g.fillRect(0,0,W,H);
     g.fillStyle='rgba(255,255,255,.45)';g.font='20px system-ui,sans-serif';g.textAlign='right';g.fillText('© OpenStreetMap',W-24,H-20);g.textAlign='left'}
-  const gr=g.createLinearGradient(0,H*0.5,0,H);gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(0,0,0,.85)');g.fillStyle=gr;g.fillRect(0,0,W,H);
+  const gr=H>1500?g.createLinearGradient(0,1000,0,1500):g.createLinearGradient(0,H*0.5,0,H);gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(0,0,0,.85)');g.fillStyle=gr;g.fillRect(0,0,W,H);
   if(SHPHOTO){g.fillStyle='rgba(0,0,0,.25)';g.fillRect(0,0,W,H)}
   const path=()=>{g.beginPath();XY.forEach(([x,y],i)=>{i?g.lineTo(X(x),Y(y)):g.moveTo(X(x),Y(y))})};
   g.lineJoin=g.lineCap='round';path();g.strokeStyle='rgba(0,0,0,.85)';g.lineWidth=21;g.stroke();path();g.strokeStyle='#ffd60a';g.lineWidth=11;g.stroke();
   const [sx,sy]=XY[0],[ex,ey]=XY[XY.length-1];g.fillStyle='#fff';g.beginPath();g.arc(X(sx),Y(sy),13,0,7);g.fill();g.fillStyle='#ffd60a';g.strokeStyle='#000';g.lineWidth=5;g.beginPath();g.arc(X(ex),Y(ey),15,0,7);g.fill();g.stroke();
   // текстът
   const F='system-ui,-apple-system,Segoe UI,Roboto,sans-serif';g.fillStyle='#fff';g.textBaseline='alphabetic';
-  g.font='600 54px '+F;g.fillText(SHARE.title,80,H-330,W-160);
-  g.font='36px '+F;g.fillStyle='rgba(255,255,255,.8)';g.fillText(new Intl.DateTimeFormat('bg-BG',{day:'numeric',month:'long',year:'numeric'}).format(SHARE.start||NOW())+' · Мишо',80,H-275);
+  const TB=ST?1500:H;g.font='600 54px '+F;g.fillText(SHARE.title,80,TB-330,W-160);
+  g.font='36px '+F;g.fillStyle='rgba(255,255,255,.8)';g.fillText(new Intl.DateTimeFormat('bg-BG',{day:'numeric',month:'long',year:'numeric'}).format(SHARE.start||NOW())+' · Мишо',80,TB-275);
   const st=[[(Math.round(SHARE.km*100)/100).toFixed(2).replace('.',','),'км'],[hms(SHARE.sec),'време'],[hms(SHARE.sec/SHARE.km).replace(/^0:0?/,''),'мин/км']],cw=(W-160)/3;
-  st.forEach(([v,l],i)=>{const x=80+i*cw;g.fillStyle='#ffd60a';g.font='700 68px '+F;g.fillText(v,x,H-160,cw-24);g.fillStyle='rgba(255,255,255,.75)';g.font='34px '+F;g.fillText(l,x,H-112)});
+  st.forEach(([v,l],i)=>{const x=80+i*cw;g.fillStyle='#ffd60a';g.font='700 68px '+F;g.fillText(v,x,TB-160,cw-24);g.fillStyle='rgba(255,255,255,.75)';g.font='34px '+F;g.fillText(l,x,TB-112)});
   g.fillStyle='rgba(255,255,255,.55)';g.font='28px '+F;g.fillText('misho.backyard-ultra.bg',80,H-50);shCache()}
 // готовата картинка се пази, за да тръгне споделянето веднага при натискане
 let SHC=null,SHC64=null,shCT=0;function shCache(){SHC=SHC64=null;clearTimeout(shCT);shCT=setTimeout(()=>{const cv=document.getElementById('shcv');try{cv.toBlob(b=>{if(!b)return;SHC=b;if(window.MishoApp){const fr=new FileReader();fr.onload=()=>{SHC64=fr.result};fr.readAsDataURL(b)}},'image/jpeg',0.92)}catch(e){if(!SHNOMAP){SHNOMAP=true;renderShare()}}},350)}
