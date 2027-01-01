@@ -66,7 +66,7 @@ svg text{fill:var(--mu);font-size:11px}
     <div style="margin-top:10px"><div class="row"><span class="mu">Трудност</span><b id="dfV" style="flex:0 0 auto">50%</b></div><input type="range" id="df" min="10" max="100" step="10" value="50" style="padding:0"></div>
     <div id="baseBox" style="margin-top:6px"><div class="row"><span class="mu">Степен на равното</span><b id="bsV" style="flex:0 0 auto">3</b></div><input type="range" id="bs" min="1" max="10" step="1" value="3" style="padding:0"></div>
     <div class="row" style="margin-top:8px"><button class="pri" id="tkGo">Старт</button><button id="tkStop">Край</button></div>
-    <div class="mu" id="tkMode" style="margin-top:6px"></div>
+    <div id="tkWait" class="hide" style="margin-top:6px;color:#ffd60a">▶ Старт е натиснат – завърти педалите, за да тръгне точката.</div><div class="mu" id="tkMode" style="margin-top:6px"></div>
   </div>
 </section>
 </div>
@@ -183,13 +183,14 @@ $('df').value=LS.get('veloDf',50);$('bs').value=LS.get('veloBase',3);
 const upd=()=>{$('dfV').textContent=$('df').value+'%';$('bsV').textContent=$('bs').value;LS.set('veloDf',+$('df').value);LS.set('veloBase',+$('bs').value);if(trk.on)trk.sentAt=0};
 $('df').oninput=upd;$('bs').oninput=upd;upd();
 function bump(n){if(sim){$('df').value=Math.max(10,Math.min(100,+$('df').value+n*10))}else $('bs').value=Math.max(1,Math.min(10,+$('bs').value+n));upd()}
-$('tkGo').onclick=()=>{if(!cp){msg('Първо свържи колелото.');return}if(!trk.t)return;$('fol').checked=true;trk.on=!trk.on;trk.lastT=Date.now();trk.lastDist=live.dist;$('tkGo').textContent=trk.on?'Пауза':'Продължи';if(trk.on)tickTk()};
+$('tkGo').onclick=()=>{if(!cp){msg('Първо свържи колелото.');$('tkMode').innerHTML='<b style="color:#ff7a59">Колелото не е свързано.</b> Натисни жълтия бутон „Свържи“ най-горе и избери колелото от списъка, после пак „Старт“.';scrollTo({top:0,behavior:'smooth'});if(navigator.vibrate)navigator.vibrate(200);return}if(!trk.t)return;$('fol').checked=true;trk.on=!trk.on;trk.lastT=Date.now();trk.lastDist=live.dist;$('tkGo').textContent=trk.on?'Пауза':'Продължи';if(trk.on)tickTk()};
 $('tkStop').onclick=()=>{trk.on=false;trk.d=0;trk.up=0;trk.lastE=null;$('tkGo').textContent='Старт';if(cp&&sim)setGrade(0);if(trk.t){$('tkProf').innerHTML=prof(trk.t,0);moveMap(trk.t,0)}};
 function tickTk(){if(!trk.on)return;const now=Date.now(),dt=(now-trk.lastT)/1000;trk.lastT=now;
   let dd;if(live.dist!=null&&trk.lastDist!=null&&live.dist>=trk.lastDist&&live.dist-trk.lastDist<200)dd=live.dist-trk.lastDist;else dd=live.spd/3.6*dt;trk.lastDist=live.dist;
   const t=trk.t,L=t.p[t.p.length-1][0];trk.d=Math.min(L,trk.d+dd);
   const e=eleAt(t.p,trk.d);if(trk.lastE!=null&&e>trk.lastE)trk.up+=e-trk.lastE;trk.lastE=e;
   const g=gradeAt(t.p,trk.d),k=+$('df').value/100;
+  $('tkWait').classList.toggle('hide',live.spd>0);
   $('tkG').textContent=(g>=0?'+':'')+f1(g)+'%';$('tkG').style.color=g>1?'var(--up)':g<-1?'var(--dn)':'';$('tkD').textContent=f1(trk.d/1000);$('tkR').textContent=f1((L-trk.d)/1000)+' км';$('tkE').textContent=Math.round(trk.up)+' м';$('tkProf').innerHTML=prof(t,trk.d);moveMap(t,trk.d);
   if(now-trk.sentAt>3000){trk.sentAt=now;
     if(sim){const gs=Math.round(g*k*10)/10;if(gs!==trk.sent){trk.sent=gs;setGrade(gs)}}
