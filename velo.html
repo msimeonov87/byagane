@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="bg"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<meta name="theme-color" content="#121212"><title>Вело</title><link rel="manifest" href="velo-manifest.json"><link rel="icon" href="velo-192.png"><link rel="apple-touch-icon" href="velo-192.png">
+<meta name="theme-color" content="#121212"><title>Вело</title><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"><script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script><link rel="manifest" href="velo-manifest.json"><link rel="icon" href="velo-192.png"><link rel="apple-touch-icon" href="velo-192.png">
 <style>
 :root{--bg:#121212;--card:#1e1e1e;--tx:#f2f2f2;--mu:#9a9a9a;--ac:#ffd60a;--ln:#2c2c2c;--up:#ff7a59;--dn:#5ac8fa}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -24,6 +24,7 @@ input,select{background:#151515;border:1px solid var(--ln);border-radius:10px;pa
 .list button{display:block;width:100%;text-align:left;margin:6px 0}
 .now{font-size:20px;font-weight:700}.bar{height:8px;background:#333;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ac)}
 svg text{fill:var(--mu);font-size:11px}
+#map{height:46vh;min-height:260px;border-radius:14px;margin:8px 0;background:#222}.leaflet-container{font:inherit}.me{width:22px;height:22px;border-radius:50%;background:#ffd60a;border:3px solid #111;box-shadow:0 0 0 3px #ffd60a88}
 .hide{display:none!important}
 </style></head><body><div class="w">
 <div class="row"><div><h1>🚴 Вело</h1><button id="inst" class="hide" style="padding:4px 10px;font-size:13px;margin-top:4px">📲 Инсталирай</button><div class="mu" id="msg">Свържи колелото, после избери режим.</div></div><button id="conn" class="pri" style="flex:0 0 auto">Свържи</button></div>
@@ -58,7 +59,7 @@ svg text{fill:var(--mu);font-size:11px}
     <button class="pri" id="tkUp" style="width:100%">+ Качи GPX</button><input type="file" id="tkFile" accept=".gpx,application/gpx+xml,application/xml,text/xml" class="hide"></div>
   <div id="tkRun" class="hide">
     <div class="row"><div class="now" id="tkName"></div><button id="tkBack" style="flex:0 0 auto">Смени</button></div>
-    <div id="tkProf"></div>
+    <div id="map"></div><div class="row"><label class="mu" style="flex:0 0 auto"><input type="checkbox" id="fol" checked style="width:auto"> следвай ме</label><span class="mu" id="mapNote"></span></div><div id="tkProf"></div>
     <div class="st" style="margin-top:6px"><div><span class="mu">Наклон</span><b id="tkG">–</b></div><div><span class="mu">Минати</span><b id="tkD">0,0</b></div><div><span class="mu">Остават</span><b id="tkR">–</b></div><div><span class="mu">Изкачено</span><b id="tkE">0 м</b></div></div>
     <div style="margin-top:10px"><div class="row"><span class="mu">Трудност</span><b id="dfV" style="flex:0 0 auto">50%</b></div><input type="range" id="df" min="10" max="100" step="10" value="50" style="padding:0"></div>
     <div id="baseBox" style="margin-top:6px"><div class="row"><span class="mu">Степен на равното</span><b id="bsV" style="flex:0 0 auto">3</b></div><input type="range" id="bs" min="1" max="10" step="1" value="3" style="padding:0"></div>
@@ -145,11 +146,11 @@ function parseGpx(txt,name){const x=new DOMParser().parseFromString(txt,'applica
   if(P.length<2)throw new Error('във файла няма точки');const R=6371000,rad=Math.PI/180;let d=0,prev=null,raw=[];
   for(const p of P){const la=+p.getAttribute('lat'),lo=+p.getAttribute('lon'),e=p.getElementsByTagName('ele')[0];if(!e)continue;
     if(prev){const dl=(la-prev[0])*rad,dn=(lo-prev[1])*rad,a=Math.sin(dl/2)**2+Math.cos(la*rad)*Math.cos(prev[0]*rad)*Math.sin(dn/2)**2;d+=2*R*Math.asin(Math.sqrt(a))}
-    raw.push([d,+e.textContent]);prev=[la,lo]}
+    raw.push([d,+e.textContent,la,lo]);prev=[la,lo]}
   if(raw.length<2)throw new Error('в трака няма височина');
-  const pts=[];let last=-99;for(const r of raw){if(r[0]-last>=20){pts.push([Math.round(r[0]),Math.round(r[1]*10)/10]);last=r[0]}}
-  if(pts[pts.length-1][0]!==Math.round(d))pts.push([Math.round(d),raw[raw.length-1][1]]);
-  const sm=pts.map((p,i)=>{let s=0,n=0;for(let j=Math.max(0,i-2);j<=Math.min(pts.length-1,i+2);j++){s+=pts[j][1];n++}return[p[0],Math.round(s/n*10)/10]});
+  const rl=v=>Math.round(v*1e6)/1e6,pts=[];let last=-99;for(const r of raw){if(r[0]-last>=20){pts.push([Math.round(r[0]),Math.round(r[1]*10)/10,rl(r[2]),rl(r[3])]);last=r[0]}}
+  const z=raw[raw.length-1];if(pts[pts.length-1][0]!==Math.round(d))pts.push([Math.round(d),z[1],rl(z[2]),rl(z[3])]);
+  const sm=pts.map((p,i)=>{let s=0,n=0;for(let j=Math.max(0,i-2);j<=Math.min(pts.length-1,i+2);j++){s+=pts[j][1];n++}return[p[0],Math.round(s/n*10)/10,p[2],p[3]]});
   let up=0;for(let i=1;i<sm.length;i++)up+=Math.max(0,sm[i][1]-sm[i-1][1]);
   return{n:name||'Трак',km:d/1000,up:Math.round(up),p:sm}}
 function eleAt(p,d){if(d<=p[0][0])return p[0][1];for(let i=1;i<p.length;i++)if(p[i][0]>=d){const a=p[i-1],b=p[i],t=(d-a[0])/((b[0]-a[0])||1);return a[1]+t*(b[1]-a[1])}return p[p.length-1][1]}
@@ -157,22 +158,36 @@ function gradeAt(p,d){const L=p[p.length-1][0],a=Math.max(0,d-50),b=Math.min(L,d
 function prof(t,d){const W=520,H=130,p=t.p,L=p[p.length-1][0],mn=Math.min(...p.map(x=>x[1])),mx=Math.max(...p.map(x=>x[1])),X=v=>v/L*W,Y=v=>H-18-(v-mn)/((mx-mn)||1)*(H-30);
   const line=p.map((q,i)=>(i?'L':'M')+X(q[0]).toFixed(1)+','+Y(q[1]).toFixed(1)).join('');const cx=X(Math.min(d,L));
   return `<svg viewBox="0 0 ${W} ${H}" width="100%"><path d="${line}L${W},${H-18}L0,${H-18}Z" fill="#3a3200"/><path d="${line}" fill="none" stroke="#ffd60a" stroke-width="2"/><rect x="0" y="0" width="${cx}" height="${H-18}" fill="#000" opacity=".35"/><line x1="${cx}" x2="${cx}" y1="0" y2="${H-18}" stroke="#fff" stroke-width="2"/><text x="0" y="${H-4}">0</text><text x="${W}" y="${H-4}" text-anchor="end">${f1(L/1000)} км</text><text x="4" y="12">${Math.round(mx)} м</text></svg>`}
+
+let map=null,mRoute=null,mDone=null,mMe=null;
+function posAt(p,d){if(d<=p[0][0])return[p[0][2],p[0][3]];for(let i=1;i<p.length;i++)if(p[i][0]>=d){const a=p[i-1],b=p[i],t=(d-a[0])/((b[0]-a[0])||1);return[a[2]+t*(b[2]-a[2]),a[3]+t*(b[3]-a[3])]}const z=p[p.length-1];return[z[2],z[3]]}
+function initMap(t){const has=t.p[0].length>=4&&t.p[0][2]!=null;$('map').classList.toggle('hide',!has);$('mapNote').textContent=has?'':'За карта качи трака отново (стар запис без координати).';if(!has||!window.L)return;
+  if(!map){const osm=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}),sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri'});
+    map=L.map('map',{zoomControl:true,layers:[osm]});L.control.layers({'Карта':osm,'Сателит':sat},null,{position:'topright'}).addTo(map);map.on('dragstart',()=>{$('fol').checked=false})}
+  [mRoute,mDone,mMe].forEach(x=>x&&map.removeLayer(x));const ll=t.p.map(q=>[q[2],q[3]]);
+  mRoute=L.polyline(ll,{color:'#ffd60a',weight:5,opacity:.9}).addTo(map);mDone=L.polyline([],{color:'#888',weight:6,opacity:.95}).addTo(map);
+  mMe=L.marker(ll[0],{icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[22,22],iconAnchor:[11,11]})}).addTo(map);
+  L.circleMarker(ll[ll.length-1],{radius:6,color:'#111',fillColor:'#fff',fillOpacity:1,weight:2}).addTo(map);
+  setTimeout(()=>{map.invalidateSize();map.fitBounds(mRoute.getBounds(),{padding:[20,20]})},50)}
+function moveMap(t,d){if(!map||!mMe||!(t.p[0].length>=4))return;const ps=posAt(t.p,d);mMe.setLatLng(ps);
+  const dn=[];for(const q of t.p){if(q[0]>d)break;dn.push([q[2],q[3]])}dn.push(ps);mDone.setLatLngs(dn);
+  if($('fol').checked){if(map.getZoom()<15)map.setView(ps,16,{animate:true});else map.panTo(ps,{animate:true})}}
 function openTk(i){const t=tks[i];trk={t,on:false,d:0,up:0,lastE:null,lastT:0,lastDist:null,sent:null,sentAt:0};
   $('tkName').textContent=t.n;$('tkPick').classList.add('hide');$('tkRun').classList.remove('hide');$('tkProf').innerHTML=prof(t,0);$('tkR').textContent=f1(t.km)+' км';$('tkD').textContent='0,0';$('tkE').textContent='0 м';$('tkG').textContent='–';
-  $('baseBox').classList.toggle('hide',sim);$('tkMode').textContent=sim?'Колелото само сменя съпротивлението по наклона (като Kinomap). „Трудност“ намалява наклона – при 50% изкачване от 10% се усеща като 5%.':'Степента се сменя по наклона: степента на равното + 1 степен на всеки 1% наклон × трудността. С + и − местиш всичко с една степен.';$('tkGo').textContent='Старт'}
+  initMap(t);$('baseBox').classList.toggle('hide',sim);$('tkMode').textContent=sim?'Колелото само сменя съпротивлението по наклона (като Kinomap). „Трудност“ намалява наклона – при 50% изкачване от 10% се усеща като 5%.':'Степента се сменя по наклона: степента на равното + 1 степен на всеки 1% наклон × трудността. С + и − местиш всичко с една степен.';$('tkGo').textContent='Старт'}
 $('tkBack').onclick=()=>{trk.on=false;$('tkRun').classList.add('hide');$('tkPick').classList.remove('hide');tkList()};
 $('df').value=LS.get('veloDf',50);$('bs').value=LS.get('veloBase',3);
 const upd=()=>{$('dfV').textContent=$('df').value+'%';$('bsV').textContent=$('bs').value;LS.set('veloDf',+$('df').value);LS.set('veloBase',+$('bs').value);if(trk.on)trk.sentAt=0};
 $('df').oninput=upd;$('bs').oninput=upd;upd();
 function bump(n){if(sim){$('df').value=Math.max(10,Math.min(100,+$('df').value+n*10))}else $('bs').value=Math.max(1,Math.min(10,+$('bs').value+n));upd()}
-$('tkGo').onclick=()=>{if(!cp){msg('Първо свържи колелото.');return}if(!trk.t)return;trk.on=!trk.on;trk.lastT=Date.now();trk.lastDist=live.dist;$('tkGo').textContent=trk.on?'Пауза':'Продължи';if(trk.on)tickTk()};
-$('tkStop').onclick=()=>{trk.on=false;trk.d=0;trk.up=0;trk.lastE=null;$('tkGo').textContent='Старт';if(cp&&sim)setGrade(0);if(trk.t)$('tkProf').innerHTML=prof(trk.t,0)};
+$('tkGo').onclick=()=>{if(!cp){msg('Първо свържи колелото.');return}if(!trk.t)return;$('fol').checked=true;trk.on=!trk.on;trk.lastT=Date.now();trk.lastDist=live.dist;$('tkGo').textContent=trk.on?'Пауза':'Продължи';if(trk.on)tickTk()};
+$('tkStop').onclick=()=>{trk.on=false;trk.d=0;trk.up=0;trk.lastE=null;$('tkGo').textContent='Старт';if(cp&&sim)setGrade(0);if(trk.t){$('tkProf').innerHTML=prof(trk.t,0);moveMap(trk.t,0)}};
 function tickTk(){if(!trk.on)return;const now=Date.now(),dt=(now-trk.lastT)/1000;trk.lastT=now;
   let dd;if(live.dist!=null&&trk.lastDist!=null&&live.dist>=trk.lastDist&&live.dist-trk.lastDist<200)dd=live.dist-trk.lastDist;else dd=live.spd/3.6*dt;trk.lastDist=live.dist;
   const t=trk.t,L=t.p[t.p.length-1][0];trk.d=Math.min(L,trk.d+dd);
   const e=eleAt(t.p,trk.d);if(trk.lastE!=null&&e>trk.lastE)trk.up+=e-trk.lastE;trk.lastE=e;
   const g=gradeAt(t.p,trk.d),k=+$('df').value/100;
-  $('tkG').textContent=(g>=0?'+':'')+f1(g)+'%';$('tkG').style.color=g>1?'var(--up)':g<-1?'var(--dn)':'';$('tkD').textContent=f1(trk.d/1000);$('tkR').textContent=f1((L-trk.d)/1000)+' км';$('tkE').textContent=Math.round(trk.up)+' м';$('tkProf').innerHTML=prof(t,trk.d);
+  $('tkG').textContent=(g>=0?'+':'')+f1(g)+'%';$('tkG').style.color=g>1?'var(--up)':g<-1?'var(--dn)':'';$('tkD').textContent=f1(trk.d/1000);$('tkR').textContent=f1((L-trk.d)/1000)+' км';$('tkE').textContent=Math.round(trk.up)+' м';$('tkProf').innerHTML=prof(t,trk.d);moveMap(t,trk.d);
   if(now-trk.sentAt>3000){trk.sentAt=now;
     if(sim){const gs=Math.round(g*k*10)/10;if(gs!==trk.sent){trk.sent=gs;setGrade(gs)}}
     else{const n=Math.max(1,Math.min(MAX,Math.round(+$('bs').value+g*k)));if(n!==trk.sent){trk.sent=n;setLvl(n,true)}}}
