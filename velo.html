@@ -47,7 +47,7 @@ body.ride #cbub{display:none}
 <div class="st"><div><span class="mu">Време</span><b id="tm">0:00</b></div><div><span class="mu">Каданс</span><b id="cd">–</b></div><div><span class="mu">Ватове</span><b id="pw">–</b></div><div><span class="mu">км/ч</span><b id="sp">–</b></div></div>
 
 <div class="card" id="recBox"><div class="row"><div><b id="recT">Запис</b><div class="mu" id="recS">Записът тръгва сам, щом завъртиш педалите.</div></div></div>
-<div class="row" style="margin-top:8px"><button class="pri" id="recUp" disabled>Край и качи в Strava</button><button id="recDl" class="hide">Свали файла</button></div>
+<div class="row" style="margin-top:8px"><button class="pri" id="recUp" disabled>Край и качи в Strava</button><button id="recX" class="hide" style="flex:0 0 auto">🗑 Изтрий записа</button><button id="recDl" class="hide">Свали файла</button></div>
 <div class="mu" id="stS" style="margin-top:6px"></div></div>
 <div class="tabs" id="tabs"><button data-m="man" aria-pressed="true">Ръчно</button><button data-m="wo">Тренировка</button><button data-m="trk">Трак (GPX)</button></div>
 
@@ -262,7 +262,7 @@ grid();woList();tkList();$('lv').textContent=lvl;
 const SRV='https://misho.backyard-ultra.bg',KEY=(()=>{try{const m=location.hash.match(/t=([0-9a-f]{32})/);if(m){localStorage.setItem('byagane_t',m[1]);history.replaceState(null,'',location.pathname)}return localStorage.getItem('byagane_t')||''}catch(e){return ''}})();
 let rec=LS.get('veloRec',null),recPrev=null,recSaved=0;
 function recName(){if(mode==='trk'&&trk.t)return 'Вело · '+trk.t.n;if(run)return 'Вело · '+run.w.n;return 'Вело'}
-function recUI(){if(!rec){$('recT').textContent='Запис';$('recS').textContent='Записът тръгва сам, щом завъртиш педалите.';$('recUp').disabled=true;return}
+function recUI(){$('recX').classList.toggle('hide',!rec);if(!rec){$('recT').textContent='Запис';$('recS').textContent='Записът тръгва сам, щом завъртиш педалите.';$('recUp').disabled=true;return}
   const P=rec.p,el=P.length?(P[P.length-1][0]-rec.s)/1000:0;$('recT').textContent='⏺ '+rec.n;$('recS').textContent=mmss(el)+' · '+f1(rec.d/1000)+' км'+(P.length?' · ср. '+Math.round(P.reduce((a,x)=>a+x[1],0)/P.length)+' W':'');$('recUp').disabled=P.length<30}
 setInterval(()=>{if(!cp)return;const now=Date.now();
   if(!rec&&(live.cad>=20||live.spd>=3)){rec={s:now,n:recName(),d:0,p:[]};recPrev=live.dist}
@@ -279,6 +279,7 @@ $('recUp').onclick=async()=>{if(!rec)return;const r=rec;$('recUp').disabled=true
   try{const j=await(await fetch(SRV+'/api/velo-upload',{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({k:KEY,name:r.n,tcx:tcx(r),ext:'velo-'+r.s})})).json();
     if(!j.ok)throw new Error(j.msg||'грешка');rec=null;LS.set('veloRec',null);recUI();$('recS').innerHTML=j.url?'✅ Качено: <a href="'+j.url+'" style="color:#ffd60a">виж в Strava</a>':'✅ '+j.msg;$('recDl').classList.add('hide')}
   catch(e){$('recS').textContent='Не се качи: '+e.message;$('recUp').disabled=false;$('recDl').classList.remove('hide')}};
+let recXc=0;$('recX').onclick=()=>{if(!rec)return;if(Date.now()-recXc>3000){recXc=Date.now();$('recX').textContent='Сигурен? Натисни пак';setTimeout(()=>$('recX').textContent='🗑 Изтрий записа',3000);return}rec=null;LS.set('veloRec',null);recUI();$('recX').textContent='🗑 Изтрий записа';$('recS').textContent='Записът е изтрит – нищо не е качено.';$('recDl').classList.add('hide')};
 $('recDl').onclick=()=>{if(!rec)return;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([tcx(rec)],{type:'application/xml'}));a.download='velo-'+new Date(rec.s).toISOString().slice(0,16).replace(/[:T]/g,'-')+'.tcx';a.click()};
 async function stStatus(){if(!KEY){$('stS').innerHTML='Вело още няма ключ на това устройство. На телефона отвори „Бягане“ → „Таблица“ → „📲 Линк за друго устройство“ и отвори линка тук. Или постави ключа:<div class="row" style="margin-top:6px"><input id="vk" placeholder="ключ (32 знака)" autocomplete="off"><button id="vkok" style="flex:0 0 auto">OK</button></div>';$('vkok').onclick=()=>{const v=$('vk').value.trim();if(/^[0-9a-f]{32}$/.test(v)){try{localStorage.setItem('byagane_t',v)}catch(e){}location.reload()}else alert('Ключът не е верен.')};return}
   try{const rs=await fetch(SRV+'/api/strava-status?k='+encodeURIComponent(KEY));if(rs.status===404){$('stS').textContent='Сървърът е стара версия – обнови го до v=18, за да се появи „Свържи Strava“.';return}const j=await rs.json();
