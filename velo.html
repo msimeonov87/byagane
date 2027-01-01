@@ -182,7 +182,7 @@ function tickTk(){if(!trk.on)return;const now=Date.now(),dt=(now-trk.lastT)/1000
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});let bip=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();bip=e;$('inst').classList.remove('hide')});$('inst').onclick=async()=>{if(!bip)return;bip.prompt();await bip.userChoice;bip=null;$('inst').classList.add('hide')};
 grid();woList();tkList();$('lv').textContent=lvl;
 // ── запис и качване в Strava ──
-const SRV='https://misho.backyard-ultra.bg',KEY=(()=>{try{return localStorage.getItem('byagane_t')||''}catch(e){return ''}})();
+const SRV='https://misho.backyard-ultra.bg',KEY=(()=>{try{const m=location.hash.match(/t=([0-9a-f]{32})/);if(m){localStorage.setItem('byagane_t',m[1]);history.replaceState(null,'',location.pathname)}return localStorage.getItem('byagane_t')||''}catch(e){return ''}})();
 let rec=LS.get('veloRec',null),recPrev=null,recSaved=0;
 function recName(){if(mode==='trk'&&trk.t)return 'Вело · '+trk.t.n;if(run)return 'Вело · '+run.w.n;return 'Вело'}
 function recUI(){if(!rec){$('recT').textContent='Запис';$('recS').textContent='Записът тръгва сам, щом завъртиш педалите.';$('recUp').disabled=true;return}
@@ -203,7 +203,7 @@ $('recUp').onclick=async()=>{if(!rec)return;const r=rec;$('recUp').disabled=true
     if(!j.ok)throw new Error(j.msg||'грешка');rec=null;LS.set('veloRec',null);recUI();$('recS').innerHTML=j.url?'✅ Качено: <a href="'+j.url+'" style="color:#ffd60a">виж в Strava</a>':'✅ '+j.msg;$('recDl').classList.add('hide')}
   catch(e){$('recS').textContent='Не се качи: '+e.message;$('recUp').disabled=false;$('recDl').classList.remove('hide')}};
 $('recDl').onclick=()=>{if(!rec)return;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([tcx(rec)],{type:'application/xml'}));a.download='velo-'+new Date(rec.s).toISOString().slice(0,16).replace(/[:T]/g,'-')+'.tcx';a.click()};
-async function stStatus(){if(!KEY){$('stS').textContent='Отвори веднъж приложението „Бягане“ на този телефон, за да се свърже Вело със сървъра.';return}
+async function stStatus(){if(!KEY){$('stS').innerHTML='Вело още няма ключ на това устройство. На телефона отвори „Бягане“ → „Таблица“ → „📲 Линк за друго устройство“ и отвори линка тук. Или постави ключа:<div class="row" style="margin-top:6px"><input id="vk" placeholder="ключ (32 знака)" autocomplete="off"><button id="vkok" style="flex:0 0 auto">OK</button></div>';$('vkok').onclick=()=>{const v=$('vk').value.trim();if(/^[0-9a-f]{32}$/.test(v)){try{localStorage.setItem('byagane_t',v)}catch(e){}location.reload()}else alert('Ключът не е верен.')};return}
   try{const rs=await fetch(SRV+'/api/strava-status?k='+encodeURIComponent(KEY));if(rs.status===404){$('stS').textContent='Сървърът е стара версия – обнови го до v=18, за да се появи „Свържи Strava“.';return}const j=await rs.json();
     $('stS').innerHTML=j.linked?'Strava: свързана ✓ '+(j.athlete||''):'<a href="'+SRV+'/strava?k='+encodeURIComponent(KEY)+'" style="display:block;text-align:center;background:#fc4c02;color:#fff;border-radius:12px;padding:10px;text-decoration:none;font-weight:700">🔗 Свържи Strava</a><span>Еднократно – после каранията се качват сами.</span>'}catch(e){$('stS').textContent='Няма връзка със сървъра.'}}
 if(rec&&rec.p&&rec.p.length)$('recS').textContent='Има незавършен запис – можеш да го качиш.';recUI();if(rec&&rec.p&&rec.p.length>=30)$('recUp').disabled=false;stStatus();
