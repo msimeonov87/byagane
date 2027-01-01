@@ -27,6 +27,16 @@ svg text{fill:var(--mu);font-size:11px}
 #map{height:46vh;min-height:260px;border-radius:14px;margin:8px 0;background:#222}.leaflet-container{font:inherit}.me{width:22px;height:22px;border-radius:50%;background:#ffd60a;border:3px solid #111;box-shadow:0 0 0 3px #ffd60a88}
 #cbub{position:fixed;right:16px;bottom:20px;width:58px;height:58px;border-radius:50%;background:var(--ac);color:#111;font-size:26px;box-shadow:0 6px 18px rgba(0,0,0,.45);z-index:1000;display:flex;align-items:center;justify-content:center;text-decoration:none}
 .w{padding-bottom:90px}
+body.ride{overflow:hidden}body.ride #map{position:fixed;inset:0;width:100vw;height:100vh;min-height:0;margin:0;border-radius:0;z-index:500}
+body.ride #cbub{display:none}
+#hud{position:fixed;inset:0;z-index:600;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:10px}
+#hud .box{pointer-events:auto;background:rgba(18,18,18,.82);border-radius:16px;padding:8px 10px;backdrop-filter:blur(4px)}
+#hud .top{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:stretch}
+#hud .lv{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:96px}#hud .lv b{font-size:64px;line-height:1;color:var(--ac);font-variant-numeric:tabular-nums}
+#hud .nums{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;text-align:center}#hud .nums b{display:block;font-size:22px;font-variant-numeric:tabular-nums}#hud .nums span{font-size:12px;color:var(--mu)}
+#hud .bot{display:flex;flex-direction:column;gap:6px}#hud .btns{display:grid;grid-template-columns:70px 1fr 1fr 70px 56px;gap:6px}#hud .btns button{font-size:20px;font-weight:700;padding:12px 0}
+#hud .x{position:absolute;top:10px;right:10px}
+
 .hide{display:none!important}
 </style></head><body><div class="w">
 <div class="row"><div><h1>🚴 Вело</h1><button id="inst" class="hide" style="padding:4px 10px;font-size:13px;margin-top:4px">📲 Инсталирай</button><div class="mu" id="msg">Свържи колелото, после избери режим.</div></div><button id="conn" class="pri" style="flex:0 0 auto">Свържи</button></div>
@@ -61,7 +71,7 @@ svg text{fill:var(--mu);font-size:11px}
     <button class="pri" id="tkUp" style="width:100%">+ Качи GPX</button><input type="file" id="tkFile" accept=".gpx,application/gpx+xml,application/xml,text/xml" class="hide"></div>
   <div id="tkRun" class="hide">
     <div class="row"><div class="now" id="tkName"></div><button id="tkBack" style="flex:0 0 auto">Смени</button></div>
-    <div id="map"></div><div class="row"><label class="mu" style="flex:0 0 auto"><input type="checkbox" id="fol" checked style="width:auto"> следвай ме</label><span class="mu" id="mapNote"></span></div><div id="tkProf"></div>
+    <div id="map"></div><div class="row"><label class="mu" style="flex:0 0 auto"><input type="checkbox" id="fol" checked style="width:auto"> следвай ме</label><span class="mu" id="mapNote"></span><button id="bigMap" style="flex:0 0 auto;padding:6px 10px">⤢ Цял екран</button></div><div id="tkProf"></div>
     <div class="st" style="margin-top:6px"><div><span class="mu">Наклон</span><b id="tkG">–</b></div><div><span class="mu">Минати</span><b id="tkD">0,0</b></div><div><span class="mu">Остават</span><b id="tkR">–</b></div><div><span class="mu">Изкачено</span><b id="tkE">0 м</b></div></div>
     <div style="margin-top:10px"><div class="row"><span class="mu">Трудност</span><b id="dfV" style="flex:0 0 auto">50%</b></div><input type="range" id="df" min="10" max="100" step="10" value="50" style="padding:0"></div>
     <div id="baseBox" style="margin-top:6px"><div class="row"><span class="mu">Степен на равното</span><b id="bsV" style="flex:0 0 auto">3</b></div><input type="range" id="bs" min="1" max="10" step="1" value="3" style="padding:0"></div>
@@ -69,6 +79,13 @@ svg text{fill:var(--mu);font-size:11px}
     <div id="tkWait" class="hide" style="margin-top:6px;color:#ffd60a">▶ Старт е натиснат – завърти педалите, за да тръгне точката.</div><div class="mu" id="tkMode" style="margin-top:6px"></div>
   </div>
 </section>
+</div>
+<div id="hud" class="hide">
+ <div class="top"><div class="box lv"><span class="mu">степен</span><b id="hLv">–</b></div>
+  <div class="box nums"><div><span>Наклон</span><b id="hG">–</b></div><div><span>Минати</span><b id="hD">0,0</b></div><div><span>Остават</span><b id="hR">–</b></div>
+   <div><span>Време</span><b id="hT">0:00</b></div><div><span>Ватове</span><b id="hW">–</b></div><div><span>Каданс</span><b id="hC">–</b></div></div></div>
+ <div class="bot"><div class="box" id="hProf" style="padding:4px 6px"></div>
+  <div class="box btns"><button id="hDn">−</button><button id="hPause" class="pri">Пауза</button><button id="hEnd">Край</button><button id="hUp">+</button><button id="hMin" title="Малък екран">↙</button></div></div>
 </div>
 <a id="cbub" href="https://claude.ai/code/session_012ZTSVXTnyGc7avjhkygQdG" target="_blank" rel="noopener" aria-label="Пиши на треньора">💬</a>
 <script>
@@ -175,6 +192,16 @@ function initMap(t){const has=t.p[0].length>=4&&t.p[0][2]!=null;$('map').classLi
 function moveMap(t,d){if(!map||!mMe||!(t.p[0].length>=4))return;const ps=posAt(t.p,d);mMe.setLatLng(ps);
   const dn=[];for(const q of t.p){if(q[0]>d)break;dn.push([q[2],q[3]])}dn.push(ps);mDone.setLatLngs(dn);
   if($('fol').checked){if(map.getZoom()<15)map.setView(ps,16,{animate:true});else map.panTo(ps,{animate:true})}}
+
+function rideOn(){document.body.classList.add('ride');$('hud').classList.remove('hide');try{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}
+  setTimeout(()=>{if(map){map.invalidateSize();$('fol').checked=true;if(trk.t&&trk.t.p[0].length>=4)map.setView(posAt(trk.t.p,trk.d),16)}},200);hudUpd()}
+function rideOff(){document.body.classList.remove('ride');$('hud').classList.add('hide');try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}setTimeout(()=>map&&map.invalidateSize(),200)}
+function hudUpd(){if($('hud').classList.contains('hide'))return;$('hLv').textContent=$('lv').textContent;$('hG').textContent=$('tkG').textContent;$('hG').style.color=$('tkG').style.color;
+  $('hD').textContent=$('tkD').textContent;$('hR').textContent=$('tkR').textContent;$('hT').textContent=$('tm').textContent;$('hW').textContent=$('pw').textContent;$('hC').textContent=$('cd').textContent;
+  if(trk.t)$('hProf').innerHTML=prof(trk.t,trk.d||0).replace('viewBox="0 0 520 130"','viewBox="0 0 520 130" preserveAspectRatio="none" style="height:70px;width:100%"');$('hPause').textContent=trk.on?'Пауза':'Продължи'}
+setInterval(hudUpd,1000);
+$('hUp').onclick=()=>$('up').onclick();$('hDn').onclick=()=>$('dn').onclick();
+$('hPause').onclick=()=>{$('tkGo').onclick();hudUpd()};$('hEnd').onclick=()=>{$('tkStop').onclick();rideOff()};$('hMin').onclick=rideOff;$('bigMap').onclick=rideOn;
 function openTk(i){const t=tks[i];trk={t,on:false,d:0,up:0,lastE:null,lastT:0,lastDist:null,sent:null,sentAt:0};
   $('tkName').textContent=t.n;$('tkPick').classList.add('hide');$('tkRun').classList.remove('hide');$('tkProf').innerHTML=prof(t,0);$('tkR').textContent=f1(t.km)+' км';$('tkD').textContent='0,0';$('tkE').textContent='0 м';$('tkG').textContent='–';
   initMap(t);$('baseBox').classList.toggle('hide',sim);$('tkMode').textContent=sim?'Колелото само сменя съпротивлението по наклона (като Kinomap). „Трудност“ намалява наклона – при 50% изкачване от 10% се усеща като 5%.':'Степента се сменя по наклона: степента на равното + 1 степен на всеки 1% наклон × трудността. С + и − местиш всичко с една степен.';$('tkGo').textContent='Старт'}
@@ -183,7 +210,7 @@ $('df').value=LS.get('veloDf',50);$('bs').value=LS.get('veloBase',3);
 const upd=()=>{$('dfV').textContent=$('df').value+'%';$('bsV').textContent=$('bs').value;LS.set('veloDf',+$('df').value);LS.set('veloBase',+$('bs').value);if(trk.on)trk.sentAt=0};
 $('df').oninput=upd;$('bs').oninput=upd;upd();
 function bump(n){if(sim){$('df').value=Math.max(10,Math.min(100,+$('df').value+n*10))}else $('bs').value=Math.max(1,Math.min(10,+$('bs').value+n));upd()}
-$('tkGo').onclick=()=>{if(!cp){msg('Първо свържи колелото.');$('tkMode').innerHTML='<b style="color:#ff7a59">Колелото не е свързано.</b> Натисни жълтия бутон „Свържи“ най-горе и избери колелото от списъка, после пак „Старт“.';scrollTo({top:0,behavior:'smooth'});if(navigator.vibrate)navigator.vibrate(200);return}if(!trk.t)return;$('fol').checked=true;trk.on=!trk.on;trk.lastT=Date.now();trk.lastDist=live.dist;$('tkGo').textContent=trk.on?'Пауза':'Продължи';if(trk.on)tickTk()};
+$('tkGo').onclick=()=>{if(!cp){msg('Първо свържи колелото.');$('tkMode').innerHTML='<b style="color:#ff7a59">Колелото не е свързано.</b> Натисни жълтия бутон „Свържи“ най-горе и избери колелото от списъка, после пак „Старт“.';scrollTo({top:0,behavior:'smooth'});if(navigator.vibrate)navigator.vibrate(200);return}if(!trk.t)return;$('fol').checked=true;trk.on=!trk.on;trk.lastT=Date.now();trk.lastDist=live.dist;$('tkGo').textContent=trk.on?'Пауза':'Продължи';if(trk.on){tickTk();if(!document.body.classList.contains('ride'))rideOn()}hudUpd()};
 $('tkStop').onclick=()=>{trk.on=false;trk.d=0;trk.up=0;trk.lastE=null;$('tkGo').textContent='Старт';if(cp&&sim)setGrade(0);if(trk.t){$('tkProf').innerHTML=prof(trk.t,0);moveMap(trk.t,0)}};
 function tickTk(){if(!trk.on)return;const now=Date.now(),dt=(now-trk.lastT)/1000;trk.lastT=now;
   let dd;if(live.dist!=null&&trk.lastDist!=null&&live.dist>=trk.lastDist&&live.dist-trk.lastDist<200)dd=live.dist-trk.lastDist;else dd=live.spd/3.6*dt;trk.lastDist=live.dist;
