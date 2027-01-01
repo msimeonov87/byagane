@@ -25,6 +25,8 @@ input,select{background:#151515;border:1px solid var(--ln);border-radius:10px;pa
 .now{font-size:20px;font-weight:700}.bar{height:8px;background:#333;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ac)}
 svg text{fill:var(--mu);font-size:11px}
 #map{height:46vh;min-height:260px;border-radius:14px;margin:8px 0;background:#222}.leaflet-container{font:inherit}.me{width:22px;height:22px;border-radius:50%;background:#ffd60a;border:3px solid #111;box-shadow:0 0 0 3px #ffd60a88}
+#cbub{position:fixed;right:16px;bottom:20px;width:58px;height:58px;border-radius:50%;background:var(--ac);color:#111;font-size:26px;box-shadow:0 6px 18px rgba(0,0,0,.45);z-index:1000;display:flex;align-items:center;justify-content:center;text-decoration:none}
+.w{padding-bottom:90px}
 .hide{display:none!important}
 </style></head><body><div class="w">
 <div class="row"><div><h1>🚴 Вело</h1><button id="inst" class="hide" style="padding:4px 10px;font-size:13px;margin-top:4px">📲 Инсталирай</button><div class="mu" id="msg">Свържи колелото, после избери режим.</div></div><button id="conn" class="pri" style="flex:0 0 auto">Свържи</button></div>
@@ -68,6 +70,7 @@ svg text{fill:var(--mu);font-size:11px}
   </div>
 </section>
 </div>
+<a id="cbub" href="https://claude.ai/code/session_012ZTSVXTnyGc7avjhkygQdG" target="_blank" rel="noopener" aria-label="Пиши на треньора">💬</a>
 <script>
 const FTMS=0x1826,CP=0x2ad9,RNG=0x2ad6,BIKE=0x2ad2,FEAT=0x2acc;
 const $=id=>document.getElementById(id),msg=t=>$('msg').textContent=t;
