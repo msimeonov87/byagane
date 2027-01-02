@@ -324,9 +324,9 @@ function passAt(j,g){ // час (ms), когато е минат км g по GPS
 function battFc(j,spk,km){const P=j&&j.phone;if(!P||NOW()/1000-P.t>1800)return '';const o=[];
   const one=(nm,b,r)=>{if(b==null||!r||r<=0)return;const h=b/r;let t=nm+' ще издържи още ~'+String(h>=10?Math.round(h):h.toFixed(1)).replace('.',',')+' ч';
     if(spk&&isFinite(spk)&&spk<1800)t+=' (до около км '+Math.round(km+h*3600/spk)+')';o.push(t+' · харчи '+String(r).replace('.',',')+'%/ч')};
-  one('📱 Телефонът',P.batt,P.rate);one('⌚ Часовникът',P.watch,P.wrate);
+  one('⌚ Часовникът',P.watch,P.wrate);   // по желание на Мишо (02.01.2027) – показва се само батерията на часовника
   return o.length?'<p class="mute" style="margin:6px 0 0">'+o.join('<br>')+'</p>':''}
-const battTxt=j=>j&&j.phone&&NOW()/1000-j.phone.t<1800?(j.phone.batt!=null?' · 🔋 телефон '+j.phone.batt+'%':'')+(j.phone.watch!=null?' · ⌚ часовник '+j.phone.watch+'%':''):'';
+const battTxt=j=>j&&j.phone&&NOW()/1000-j.phone.t<1800?(j.phone.watch!=null?' · ⌚ часовник '+j.phone.watch+'%':''):'';
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 // ── снимки по трасето ──
 let phLayer=null,phIds='';
