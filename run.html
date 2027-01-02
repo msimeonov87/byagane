@@ -83,8 +83,12 @@ function stopAt(ptMs){if(!ptMs||TRACK.length<2)return null;const t=ptMs/1000;let
 function stopTxt(st,live){if(!st)return '—';if(!st.sec)return '<span class="mute">—</span>';const m=Math.round(st.sec/60);return st.open&&live?`<b class="late">⏸ ${m} мин…</b>`:m+' мин'}
 // ── стои ли на място: колко време последните точки са в радиус 40 м ──
 function stillFor(){if(TRACK.length<2)return 0;const L=TRACK[TRACK.length-1];let i=TRACK.length-1;while(i>0&&hav(TRACK[i-1],L)<40)i--;return L[2]-TRACK[i][2]}
-function stillHtml(cps,kmOff){const s=DEMO?0:stillFor();if(s<180)return '';const c=(cps||[]).find(c=>Math.abs(c.k-kmOff)<0.8);
-  return `<div class="still">⏸ Стои на място от ${Math.round(s/60)} мин${c?' – на пункт '+c.n:''}</div>`}
+// на живо брои и секундите (за backyard – колко почива между обиколките); ако точките спрат да идват, времето продължава да тече
+function stillStart(){if(TRACK.length<2)return 0;const L=TRACK[TRACK.length-1];let i=TRACK.length-1;while(i>0&&hav(TRACK[i-1],L)<40)i--;return TRACK[i][2]}
+function stillHtml(cps,kmOff){if(DEMO||TRACK.length<2)return '';const t0=stillStart(),L=TRACK[TRACK.length-1][2],liveNow=!DONE&&NOW()/1000-L<600,s=(liveNow?Math.max(L,NOW()/1000):L)-t0;if(s<60)return '';const c=(cps||[]).find(c=>Math.abs(c.k-kmOff)<0.8);
+  return `<div class="still" id="stillBox" data-t0="${t0}" data-live="${liveNow?1:0}">⏸ Стои на място от <b class="stillT">${mmssS(s)}</b>${c?' – на пункт '+c.n:''}</div>`}
+const mmssS=s=>{s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=String(s%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x+' мин'};
+setInterval(()=>{const b=document.getElementById('stillBox');if(!b||b.dataset.live!=='1')return;const t=b.querySelector('.stillT');if(t)t.textContent=mmssS(NOW()/1000-(+b.dataset.t0))},1000);
 // ── времето на място (Open-Meteo) ──
 let WX={at:0,ll:null,h:''};
 const WXC={0:'ясно',1:'предимно ясно',2:'разкъсана облачност',3:'облачно',45:'мъгла',48:'мъгла',51:'ръми',53:'ръми',55:'ръми',56:'леден дъжд',57:'леден дъжд',61:'слаб дъжд',63:'дъжд',65:'силен дъжд',66:'леден дъжд',67:'леден дъжд',71:'слаб сняг',73:'сняг',75:'силен сняг',77:'сняг',80:'превалявания',81:'превалявания',82:'силни превалявания',85:'снеговалеж',86:'снеговалеж',95:'гръмотевици',96:'гръмотевици',99:'гръмотевици'};
@@ -130,7 +134,7 @@ function drawProfile(kmOff,cps){const el=document.getElementById('prof');if(!el)
   el.innerHTML=`<h2 style="margin:8px 0 4px">Профил на трасето</h2><p class="mute" style="margin:0 0 4px">${kmOff>0?'Сега на около '+Math.round(eAt)+' м надм. височина · ':''}изкачване общо ≈ ${Math.round(up/10)*10} м</p><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Профил на трасето">${g}</svg><p class="mute" id="profinfo" style="margin:2px 0 0;min-height:1.3em">${SCRUB!=null?scrubTxt(SCRUB):'Плъзни по профила, за да видиш мястото на картата'}</p>`;
   if(!el.dataset.sc){el.dataset.sc=1;const ev=e=>{const sv=el.querySelector('svg');if(!sv||!PROF)return;const r=sv.getBoundingClientRect(),x=(e.clientX-r.left)*PROF.W/r.width;SCRUB=Math.max(0,Math.min(PROF.K,(x-PROF.pl)/(PROF.W-PROF.pl-PROF.pr)*PROF.K));drawProfile(...PROF.args);scrubMap(SCRUB);clearTimeout(SCRUBT);SCRUBT=setTimeout(()=>{SCRUB=null;drawProfile(...PROF.args);scrubMap(null)},15000)};
     el.addEventListener('pointerdown',e=>{if(e.target.closest('svg')){DRAG=true;ev(e)}});addEventListener('pointermove',e=>{if(DRAG)ev(e)});addEventListener('pointerup',()=>DRAG=false);addEventListener('pointercancel',()=>DRAG=false)}}
-let SCRUB=null,SCRUBT=0,DRAG=false,PROF=null,PLAN=null,scrubMk=null;
+let USERMV=0,SCRUB=null,SCRUBT=0,DRAG=false,PROF=null,PLAN=null,scrubMk=null;
 function scrubTxt(k){const e=PROF?PROF.eAtK(k):null,p=PLAN?planSec(PLAN,k*(RACE.trackKm/RACE.officialKm||1)):null;return 'км '+km1(k)+(e!=null?' · '+Math.round(e)+' м надм. височина':'')+(p!=null?' · по план за '+hms(p):'')}
 function scrubMap(k){if(!map||!ROUTE)return;if(k==null){if(scrubMk){scrubMk.remove();scrubMk=null}return}
   const ll=routeAt(k*ROUTE.len/RACE.officialKm);if(!scrubMk)scrubMk=L.circleMarker(ll,{radius:9,color:'#fff',weight:3,fillColor:'#1e6fd9',fillOpacity:1,interactive:false}).addTo(map);else scrubMk.setLatLng(ll);
@@ -304,6 +308,9 @@ const BL={'Карта':L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{
     if(!line){lineCase=L.polyline(tr,{color:'#3a3000',weight:9,opacity:.75,lineCap:'round',lineJoin:'round',smoothFactor:0}).addTo(map);line=L.polyline(tr,{color:'#ffd60a',weight:5,opacity:1,lineCap:'round',lineJoin:'round',smoothFactor:0}).addTo(map)}else{lineCase.setLatLngs(tr);line.setLatLngs(tr)}}
   if(ll){if(!mk){mkHalo=L.circleMarker(ll,{radius:16,stroke:false,fillColor:'#ffd60a',fillOpacity:.35,interactive:false}).addTo(map);mk=L.circleMarker(ll,{radius:10,color:'#1d1d1b',weight:3,fillColor:'#ffd60a',fillOpacity:1}).addTo(map)}else{mkHalo.setLatLng(ll);mk.setLatLng(ll)}}
   drawPhotos(j.photos||[]);drawReplayBar();drawSplits(j);
+  if(!map._fol){map._fol=1;map.on('dragstart',()=>{USERMV=Date.now()})}
+  if(!first&&ll&&live&&!DONE&&Date.now()-USERMV>60000&&!RP.on)map.panTo(ll,{animate:true});
+  if(first&&ll&&live)setTimeout(()=>{map.invalidateSize();map.setView(ll,map.getZoom(),{animate:false})},400);
   if(first){if(ll&&live)map.setView(ll,TEST||RUN?15:11);else if(DONE&&line)map.fitBounds(line.getBounds(),{padding:[20,20],maxZoom:16});else if(routeLine)map.fitBounds(routeLine.getBounds(),{padding:[16,16]});else if(line)map.fitBounds(line.getBounds(),{padding:[20,20],maxZoom:15});else if(ll)map.setView(ll,14)}
 }
 function passAt(j,g){ // час (ms), когато е минат км g по GPS – от точните отметки на скрипта
