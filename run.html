@@ -309,8 +309,10 @@ const BL={'Карта':L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{
   if(ll){if(!mk){mkHalo=L.circleMarker(ll,{radius:16,stroke:false,fillColor:'#ffd60a',fillOpacity:.35,interactive:false}).addTo(map);mk=L.circleMarker(ll,{radius:10,color:'#1d1d1b',weight:3,fillColor:'#ffd60a',fillOpacity:1}).addTo(map)}else{mkHalo.setLatLng(ll);mk.setLatLng(ll)}}
   drawPhotos(j.photos||[]);drawReplayBar();drawSplits(j);
   if(!map._fol){map._fol=1;map.on('dragstart',()=>{USERMV=Date.now()})}
-  if(!first&&ll&&live&&!DONE&&Date.now()-USERMV>60000&&!RP.on)map.panTo(ll,{animate:true});
-  if(first&&ll&&live)setTimeout(()=>{map.invalidateSize();map.setView(ll,map.getZoom(),{animate:false})},400);
+  // изгледът на живо: ако следата/трасето е до ~15 км в диаметър (кръг, backyard, тренировка) – показва цялото, с Мишо вътре; при дълго състезание – центрира на Мишо
+  const fitLive=anim=>{if(!ll||!live||DONE||RP.on||Date.now()-USERMV<60000)return;map.invalidateSize();const src=routeLine||line;let b=src?src.getBounds().extend(ll):null;
+    if(b&&b.getNorthEast().distanceTo(b.getSouthWest())<15000)map.fitBounds(b,{padding:[28,28],maxZoom:16,animate:anim});else map.setView(ll,Math.max(map.getZoom(),14),{animate:anim})};
+  if(!first)fitLive(true);else setTimeout(()=>fitLive(false),400);
   if(first){if(ll&&live)map.setView(ll,TEST||RUN?15:11);else if(DONE&&line)map.fitBounds(line.getBounds(),{padding:[20,20],maxZoom:16});else if(routeLine)map.fitBounds(routeLine.getBounds(),{padding:[16,16]});else if(line)map.fitBounds(line.getBounds(),{padding:[20,20],maxZoom:15});else if(ll)map.setView(ll,14)}
 }
 function passAt(j,g){ // час (ms), когато е минат км g по GPS – от точните отметки на скрипта
