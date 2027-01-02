@@ -646,14 +646,17 @@ async function checkAlarms() {
         await alarmMail('⚠ Мишо е излязъл от трасето (' + Math.round(off) + ' м)', `<p>Мишо е на <b>${Math.round(off)} м</b> от трасето вече ${Math.round((L[2] - st.offSince) / 60)} мин (км ${(st.cum / 1000).toFixed(1)}).</p><p>Къде е: <a href="${gmap(L[0], L[1])}">карта</a> · <a href="${L2}">страницата на живо</a></p>`, `Мишо е на ${Math.round(off)} м от трасето (км ${(st.cum / 1000).toFixed(1)}). Къде е: ${gmap(L[0], L[1])} · ${L2}`); } }
     else if (off < 150) { if (st.offAl) await alarmMail('✓ Мишо е отново на трасето', `<p>Мишо е отново на трасето (км ${(st.cum / 1000).toFixed(1)}). <a href="${L2}">Страницата на живо</a></p>`, `Мишо е отново на трасето. ${L2}`); if (st.offSince || st.offAl) { st.offSince = 0; st.offAl = 0; dirty = true; } }
   }
-  if (phone.batt != null && now - phone.t < 900) {
-    if (phone.batt <= 15 && !st.battAl) { st.battAl = 1; dirty = true; await alarmMail('🔋 Телефонът на Мишо е на ' + phone.batt + '%', `<p>Батерията на телефона, от който идва проследяването, е <b>${phone.batt}%</b>. Ако падне, страницата спира да се обновява.</p><p><a href="${L2}">Страницата на живо</a></p>`, `Батерията на телефона е ${phone.batt}%. ${L2}`); }
-    else if (phone.batt >= 30 && st.battAl) { st.battAl = 0; dirty = true; }
+  // батериите – предупреждение в Telegram (по желание на Мишо от 02.01.2027; имейлът е само резерва, ако ботът не е свързан)
+  if (now - phone.t < 900) {
+    const warn = async (key, nm, v, lim) => { if (v == null) return;
+      if (v <= lim && !st[key]) { st[key] = 1; dirty = true; const t = `🔋 ${nm} е на ${v}%` + (nm === 'Телефонът' ? ' – ако падне, страницата спира да се обновява.' : ' – включи режим за пестене или сложи външна батерия.');
+        if (cfg.tgChat) await tgSay(t); else await alarmMail(t, `<p>${t}</p><p><a href="${L2}">Страницата</a></p>`).catch(() => {}); }
+      else if (v >= lim + 15 && st[key]) { st[key] = 0; dirty = true; } };
+    await warn('battAl', 'Телефонът', phone.batt, 15);
+    await warn('wbattAl', 'Часовникът', phone.watch, 20);
   }
-  if (phone.watch != null && now - phone.t < 900) {
-    if (phone.watch <= 15 && !st.watchAl) { st.watchAl = 1; dirty = true; await alarmMail('⌚ Часовникът на Мишо е на ' + phone.watch + '%', `<p>Батерията на часовника е <b>${phone.watch}%</b>.</p><p><a href="${L2}">Страницата на живо</a></p>`, `Батерията на часовника е ${phone.watch}%. ${L2}`); }
-    else if (phone.watch >= 30 && st.watchAl) { st.watchAl = 0; dirty = true; }
-  }
+
+
 }
 setInterval(() => checkAlarms().catch(e => log('alarm', e.message)), 60000);
 
